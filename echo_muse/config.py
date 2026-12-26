@@ -22,6 +22,7 @@ class Settings:
     control_socket: Path = Path("/run/echo-muse/control.sock")
     save_false_wakes: bool = False
     notify_command: str = ""
+    wake_model: Path | None = None  # an openWakeWord model in place of the SDK's "Hey Muse"
 
 
 def load_settings() -> Settings:
@@ -37,6 +38,7 @@ def load_settings() -> Settings:
         wake_sensitivity=os.environ.get("WAKE_SENSITIVITY", "default"),
         wake_library=Path(os.environ.get(
             "WAKE_LIBRARY", PROJECT_ROOT / "build" / "wakeword" / "libmuse_wakeword.so")),
+        wake_model=Path(os.environ["WAKE_MODEL"]) if os.environ.get("WAKE_MODEL") else None,
         follow_up_seconds=float(os.environ.get("FOLLOW_UP_SECONDS", "5")),
         conversation_seconds=float(os.environ.get("CONVERSATION_SECONDS", "15")),
         max_call_seconds=float(os.environ.get("MAX_CALL_SECONDS", "1800")),
