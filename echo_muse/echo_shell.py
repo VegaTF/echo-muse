@@ -20,16 +20,30 @@ async def adb(*command: str) -> tuple[int, str]:
     return process.returncode, output.decode(errors="replace")
 
 
+# adb's own words when there is no working link to the device, as opposed to the script itself failing.
+NOT_CONNECTED = ("not found", "offline", "error: closed", "no devices", "cannot connect")
+
+
+async def shell(target: str, script: str) -> str:
+    """Runs a script over the adb link that is already up, connecting only when there is none.  "adb connect" on a
+    connected device still opens a TCP connection that the Echo's adbd never closes: run every few seconds, they
+    piled up until adbd took no more and adb over Wi-Fi was gone until a reboot."""
+    code, output = await adb("-s", target, "shell", script)
+    if code != 0 and any(words in output for words in NOT_CONNECTED):
+        await adb("disconnect", target)  # a stale link would keep answering "offline"
+        await adb("connect", target)
+        code, output = await adb("-s", target, "shell", script)
+    if code != 0:
+        raise OSError(f"adb failed: {output.strip()[:120]}")
+    return output
+
+
 class EchoShell:
     def __init__(self, target: str) -> None:
         self.target = target
 
     async def run(self, script: str) -> str:
-        await adb("connect", self.target)
-        code, output = await adb("-s", self.target, "shell", script)
-        if code != 0:
-            raise OSError(f"adb failed: {output.strip()[:120]}")
-        return output
+        return await shell(self.target, script)
 
     async def use_esphome(self) -> None:
         await self.run(f"cp {CONF} {SAVED_CONF} && sed -i 's/^PROTO=.*/PROTO=esphome/' {CONF} && "

@@ -1,7 +1,7 @@
 """The Echo's volume, stepped with its own volume buttons (pressed over adb, as root on the Echo)."""
 import logging
 
-from .echo_shell import BUTTONS, adb
+from .echo_shell import BUTTONS, shell
 
 log = logging.getLogger(__name__)
 
@@ -17,8 +17,5 @@ async def change_volume(target: str, steps: int) -> None:
     key = KEY_VOLUME_UP if steps > 0 else KEY_VOLUME_DOWN
     press = (f"sendevent {BUTTONS} 1 {key} 1; sendevent {BUTTONS} 0 0 0; "
              f"sendevent {BUTTONS} 1 {key} 0; sendevent {BUTTONS} 0 0 0; sleep 0.15; ")
-    await adb("connect", target)
-    code, output = await adb("-s", target, "shell", press * abs(steps))
-    if code != 0:
-        raise OSError(f"adb failed: {output.strip()[:120]}")
+    await shell(target, press * abs(steps))
     log.info("volume %+d", steps)
