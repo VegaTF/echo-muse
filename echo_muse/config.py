@@ -15,6 +15,11 @@ class Settings:
     follow_up_seconds: float
     conversation_seconds: float
     max_call_seconds: float
+    quiet_hours: str = "23:00-08:00"
+    presence_hosts: tuple[str, ...] = ()
+    state_dir: Path = Path("/var/lib/echo-muse")
+    echo_adb: str = ""
+    control_socket: Path = Path("/run/echo-muse/control.sock")
 
 
 def load_settings() -> Settings:
@@ -33,4 +38,8 @@ def load_settings() -> Settings:
         follow_up_seconds=float(os.environ.get("FOLLOW_UP_SECONDS", "5")),
         conversation_seconds=float(os.environ.get("CONVERSATION_SECONDS", "15")),
         max_call_seconds=float(os.environ.get("MAX_CALL_SECONDS", "1800")),
+        quiet_hours=os.environ.get("QUIET_HOURS", "23:00-08:00"),
+        presence_hosts=tuple(host for host in os.environ.get("PRESENCE_HOSTS", "").split(",") if host.strip()),
+        state_dir=Path(os.environ.get("STATE_DIR", "/var/lib/echo-muse")),
+        echo_adb=os.environ.get("ECHO_ADB", f"{echo_host}:5555"),
     )

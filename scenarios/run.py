@@ -1,8 +1,11 @@
 """End-to-end scenarios of a turn, with a fake Echo and a fake Muse. Run: python -m scenarios.run [name...]"""
 import asyncio
+import json
 import logging
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 from echo_muse.bridge import Bridge
 from echo_muse.config import PROJECT_ROOT, Settings
@@ -21,8 +24,11 @@ class Scenario:
 
     async def __aenter__(self):
         await self.echo.start()
+        self.tmp = Path(tempfile.mkdtemp())
         settings = Settings("127.0.0.1", self.echo.port, "test", "default",
-                            PROJECT_ROOT / "build/wakeword/libmuse_wakeword.so", FOLLOW_UP, CONVERSATION, 180)
+                            PROJECT_ROOT / "build/wakeword/libmuse_wakeword.so", FOLLOW_UP, CONVERSATION, 180,
+                            quiet_hours="", state_dir=self.tmp, echo_adb="none",
+                            control_socket=self.tmp / "control.sock")
         self.bridge = Bridge(settings, self.muse)
         self.bridge.detector = FakeDetector()
         self.task = asyncio.create_task(self.bridge.serve_forever())
@@ -53,6 +59,17 @@ class Scenario:
                 return round(time.monotonic() - start, 1)
             await asyncio.sleep(0.1)
         return None
+
+    async def control(self, **request) -> dict:
+        reader, writer = await asyncio.open_unix_connection(str(self.tmp / "control.sock"))
+        writer.write((json.dumps(request) + "\n").encode())
+        await writer.drain()
+        answer = json.loads(await reader.readline())
+        writer.close()
+        return answer
+
+    def playbacks_since(self, at: float) -> int:
+        return len([t for t in self.echo.events("audio-start") if t >= at])
 
     def check(self, condition: bool, message: str) -> None:
         if not condition:
@@ -240,6 +257,104 @@ async def echo_restarts(s: Scenario) -> None:
     s.check(closed is not None, "after the Echo reconnects a turn should work")
 
 
+async def muse_unreachable_says_so(s: Scenario) -> None:
+    async def down():
+        raise ConnectionError("no network")
+    s.muse.ensure = down
+    await s.wake()
+    closed = await s.until_closed(12)
+    s.check(closed is not None, "a failed call should end the turn")
+    s.check(bool(s.echo.played) and s.echo.played[-1] > 1.5,
+            f"the failure message should play instead of the chime, playbacks {s.echo.played}")
+    s.check([kind for _, kind, _ in s.echo.log][-1:] == ["error"], "the Echo's turn should be ended last")
+
+
+async def timer_rings_and_para_stops_it(s: Scenario) -> None:
+    answer = await s.control(command="timer", duration="2s", label="pasta")
+    s.check("timer" in answer.get("result", ""), f"timer not set: {answer}")
+    await asyncio.sleep(4)
+    s.check(s.bridge.announcer.ringing, "the timer should be ringing")
+    await s.say("Para")
+    await asyncio.sleep(2.5)
+    s.check(not s.bridge.announcer.ringing, "'para' should silence the timer")
+    quiet_from = s.echo.now()
+    await asyncio.sleep(3)
+    s.check(s.playbacks_since(quiet_from) == 0, "nothing should play after it was silenced")
+
+
+async def wake_word_stops_ringing(s: Scenario) -> None:
+    await s.control(command="timer", duration="1s")
+    await asyncio.sleep(3)
+    await s.wake()
+    await asyncio.sleep(1)
+    s.check(not s.bridge.announcer.ringing, "the wake word should silence the timer")
+    s.check(not s.bridge.turn_active(), "silencing a timer starts no request")
+
+
+async def timer_waits_for_the_turn(s: Scenario) -> None:
+    await s.wake("Cuéntame un cuento")
+    await s.control(command="timer", duration="1s")
+    await asyncio.sleep(4)
+    s.check(not s.bridge.announcer.ringing, "a timer must not ring over Muse")
+    closed = await s.until_closed(15)
+    await asyncio.sleep(2.5)
+    s.check(closed is not None and s.bridge.announcer.ringing, "the timer should ring once the turn is over")
+    s.bridge.announcer.stop_ringing()
+
+
+async def timer_unattended_goes_quiet(s: Scenario) -> None:
+    from echo_muse import announcer
+    announcer.RING_SECONDS = 6
+    try:
+        await s.control(command="timer", duration="1s")
+        await asyncio.sleep(12)
+        s.check(not s.bridge.announcer.ringing, "an unattended timer should stop by itself")
+    finally:
+        announcer.RING_SECONDS = 60
+
+
+async def alarms_list_and_cancel(s: Scenario) -> None:
+    await s.control(command="timer", duration="10m", label="pasta")
+    await s.control(command="alarm", time="07:30", label="levantarse")
+    listed = (await s.control(command="list"))["result"]
+    s.check(len(listed) == 2 and "pasta" in listed[0], f"list {listed}")
+    s.check("1 cancelled" in (await s.control(command="cancel", which="pasta"))["result"], "cancel by name")
+    s.check("error" in await s.control(command="timer", duration="mañana"), "a bad duration is refused")
+    s.check("error" in await s.control(command="say", text=""), "empty text is refused")
+
+
+async def announcement_plays_when_idle(s: Scenario) -> None:
+    started = s.echo.now()
+    answer = await s.control(command="say", text="La lavadora ha terminado.")
+    s.check(answer.get("result") == "queued", f"say answered {answer}")
+    await asyncio.sleep(5)
+    s.check(s.playbacks_since(started) == 2, f"chime and speech should play, got {s.playbacks_since(started)}")
+    s.check(s.echo.state == "idle", f"ring should be off after an announcement, is {s.echo.state}")
+
+
+async def announcement_respects_quiet_hours(s: Scenario) -> None:
+    from datetime import datetime, timedelta
+    from echo_muse.policy import parse_quiet_hours
+    now = datetime.now()
+    s.bridge.announcer.quiet_hours = parse_quiet_hours(
+        f"{(now - timedelta(hours=1)):%H:%M}-{(now + timedelta(hours=1)):%H:%M}")
+    answer = await s.control(command="say", text="Hola")
+    s.check("quiet" in answer.get("result", ""), f"should be refused at night: {answer}")
+    answer = await s.control(command="say", text="Hola", urgent=True)
+    s.check(answer.get("result") == "queued", f"urgent should pass: {answer}")
+
+
+async def volume_by_voice(s: Scenario) -> None:
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Sube el volumen")
+    closed = await s.until_closed(8)
+    s.check(changes == [2], f"volume changes {changes}")
+    s.check(closed is not None, "a volume command should end the turn")
+
+
 SCENARIOS = {
     "silence_after_wake": ([], silence_after_wake),
     "long_talk_is_never_cut": ([], long_talk_is_never_cut),
@@ -256,6 +371,15 @@ SCENARIOS = {
     "filler_then_answer_back_to_back": ([Reply("El lunes a las ocho.", filler="Lo miro.", work_before=0)], filler_then_answer_back_to_back),
     "wake_word_barges_in": ([Reply("Había una vez...", seconds=15), Reply("Son las cinco.")], wake_word_barges_in),
     "echo_drops_mid_reply": ([Reply("Había una vez...", seconds=15)], echo_drops_mid_reply),
+    "muse_unreachable_says_so": ([], muse_unreachable_says_so),
+    "timer_rings_and_para_stops_it": ([], timer_rings_and_para_stops_it),
+    "wake_word_stops_ringing": ([], wake_word_stops_ringing),
+    "timer_waits_for_the_turn": ([Reply("Había una vez...", seconds=5)], timer_waits_for_the_turn),
+    "timer_unattended_goes_quiet": ([], timer_unattended_goes_quiet),
+    "alarms_list_and_cancel": ([], alarms_list_and_cancel),
+    "announcement_plays_when_idle": ([], announcement_plays_when_idle),
+    "announcement_respects_quiet_hours": ([], announcement_respects_quiet_hours),
+    "volume_by_voice": ([Reply("Vale.")], volume_by_voice),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),
 }
 

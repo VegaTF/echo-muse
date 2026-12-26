@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 
 from .config import PROJECT_ROOT
-from .intents import CONVERSATION_PHRASES, GOODBYE_PHRASES, STOP_PHRASES
+from .intents import CONVERSATION_PHRASES, GOODBYE_PHRASES, LOUDER_PHRASES, QUIETER_PHRASES, STOP_PHRASES
 
 log = logging.getLogger(__name__)
 
@@ -18,7 +18,8 @@ PADDING = b"\0" * 6400  # 0.2 s of silence each side helps on clipped words
 
 
 def vocabulary() -> list[str]:
-    words = {word for phrase in (*STOP_PHRASES, *GOODBYE_PHRASES, *CONVERSATION_PHRASES) for word in phrase.split()}
+    phrases = (*STOP_PHRASES, *GOODBYE_PHRASES, *CONVERSATION_PHRASES, *LOUDER_PHRASES, *QUIETER_PHRASES)
+    words = {word for phrase in phrases for word in phrase.split()}
     return sorted(ACCENTED.get(word, word) for word in words) + ["[unk]"]
 
 

@@ -9,8 +9,14 @@ from pathlib import Path
 from musegadget.voice_call import FRAME_BYTES, ResponseDone, ResponseStarted, TranscriptDone, Working
 
 from .audio import Upsampler16To24, VoiceActivity, split_frames
+from .announcer import Announcer
 from .chime import closing_chime
 from .config import Settings
+from .control import Control
+from .policy import parse_quiet_hours
+from .schedule import Alarms
+from .tts import PhraseCache
+from .volume import change_volume
 from .echo_output import EchoOutput
 from .intents import Intent, classify
 from .muse import MuseLink
@@ -34,6 +40,8 @@ WAKE_FLAG = Path("/run/echo-muse/wake")
 INJECT_FILE = Path("/run/echo-muse/inject.pcm")
 RECORDINGS_DIR = Path(__file__).resolve().parents[1] / "recordings"
 CHIME_SECONDS = 0.6
+FAILURE_PHRASE = "Ahora mismo no puedo conectar con Muse. Inténtalo en un momento."
+VOLUME_STEPS = 2
 # After the user speaks Muse can take several seconds to start on it: wait this long before giving up.
 MUSE_RESPONSE_WAIT_SECONDS = 8  # the sound plus the Echo's playback latency
 # 10 s of microphone audio at most while Muse admits the call.
@@ -124,12 +132,33 @@ class Bridge:
         self.activity = VoiceActivity()
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
+        self.alert_segmenter = UtteranceSegmenter()
         self.injected = bytearray()
+        self.writer: asyncio.StreamWriter | None = None
+        self.phrases = PhraseCache()
+        self.announcer = Announcer(self, Alarms(settings.state_dir / "alarms.json"), self.phrases,
+                                   parse_quiet_hours(settings.quiet_hours), list(settings.presence_hosts))
+        self.control = Control(self)
         self.commands = CommandRecognizer()
+
+    def turn_active(self) -> bool:
+        return self.turn is not None and self.turn.active
+
+    async def change_volume(self, steps: int) -> None:
+        await change_volume(self.settings.echo_adb, steps)
 
     # --- the Echo link -------------------------------------------------------------------------
 
     async def serve_forever(self) -> None:
+        background = [asyncio.create_task(job) for job in (
+            self.announcer.run(), self.announcer.watch_alarms(), self.control.serve(), self.phrases.get(FAILURE_PHRASE))]
+        try:
+            await self._keep_echo_link()
+        finally:
+            for task in background:
+                task.cancel()
+
+    async def _keep_echo_link(self) -> None:
         while True:
             try:
                 await self._serve_echo()
@@ -142,6 +171,7 @@ class Bridge:
         log.info("connected to the Echo at %s", self.settings.echo_host)
         writer.write(encode_event("run-satellite"))
         await writer.drain()
+        self.writer = writer
         asyncio.create_task(self._prewarm())
         try:
             while True:
@@ -154,6 +184,7 @@ class Bridge:
                     log.debug("Echo event %s %s", event.type, event.data)
                 await writer.drain()
         finally:
+            self.writer = None
             if self.turn is not None and self.turn.active:
                 self.turn.task.cancel()
             writer.close()
@@ -183,6 +214,9 @@ class Bridge:
             pcm16k, self.injected[:len(pcm16k)] = bytes(self.injected[:len(pcm16k)]).ljust(len(pcm16k), b"\0"), b""
         turn = self.turn if self.turn is not None and self.turn.active else None
         if turn is None:
+            if self.announcer.ringing:
+                self._while_ringing(pcm16k)
+                return
             self.activity.learn_background(pcm16k)
             self._maybe_record(pcm16k)
             if self._heard_wake_word(pcm16k):
@@ -198,6 +232,20 @@ class Bridge:
         if utterance is not None:
             asyncio.create_task(self._handle_utterance(turn, utterance))
         turn.queue_audio(pcm16k)
+
+    def _while_ringing(self, pcm16k: bytes) -> None:
+        """The wake word, or "para", silences a timer or alarm."""
+        if self._heard_wake_word(pcm16k):
+            self.announcer.stop_ringing()
+            return
+        utterance = self.alert_segmenter.feed(pcm16k, self.activity.is_speech(pcm16k))
+        if utterance is not None:
+            asyncio.create_task(self._stop_ringing_if_told(utterance))
+
+    async def _stop_ringing_if_told(self, utterance: bytes) -> None:
+        text = await asyncio.to_thread(self.commands.recognise, utterance)
+        if classify(text) in (Intent.STOP, Intent.GOODBYE):
+            self.announcer.stop_ringing()
 
     def _maybe_record(self, pcm16k: bytes) -> None:
         if not RECORDING_FLAG.exists():
@@ -241,6 +289,12 @@ class Bridge:
         elif intent is Intent.GOODBYE:
             turn.state.close()
             self._advance(turn)
+        elif intent in (Intent.LOUDER, Intent.QUIETER):
+            await self._interrupt(turn, keep_listening=False)
+            try:
+                await self.change_volume(VOLUME_STEPS if intent is Intent.LOUDER else -VOLUME_STEPS)
+            except (OSError, asyncio.TimeoutError) as error:
+                log.warning("volume change failed: %s", error)
         elif intent is Intent.CONVERSATION:
             turn.state.start_conversation()
             if turn.deadline is not None:  # heard late, after the follow-up window had started
@@ -330,17 +384,28 @@ class Bridge:
                 if not running.done():  # the Echo link went: end the call with it
                     running.cancel()
                     await asyncio.gather(running, return_exceptions=True)
+        except asyncio.CancelledError:
+            reason = "echo_lost"  # the Echo link went: nothing more can be played
+            raise
         except Exception as error:
             log.exception("voice call failed: %s", type(error).__name__)
             await self.muse.close()
         finally:
             turn.output.end()
-            # Under duplex the Echo treats any audio-stop as "the request goes on": only this error ends its turn,
-            # so it always comes last, once the closing sound has played.
+            if reason != "echo_lost" and not turn.writer.is_closing():
+                await self._end_on_the_echo(turn, reason)
+            log.info("turn ended: %s", reason)
+
+    async def _end_on_the_echo(self, turn: Turn, reason: str) -> None:
+        # Under duplex the Echo treats any audio-stop as "the request goes on": only this error ends its turn,
+        # so it always comes last, once the closing sound (or the failure message) has played.
+        failure = await self.phrases.get(FAILURE_PHRASE) if reason == "error" else None
+        if failure is not None:
+            await asyncio.sleep(turn.output.play(*failure) + CHIME_SECONDS)
+        else:
             turn.output.play(closing_chime())
             await asyncio.sleep(CHIME_SECONDS)
-            turn.send("error", {"code": "stt-no-text-recognized", "text": reason})
-            log.info("turn ended: %s", reason)
+        turn.send("error", {"code": "stt-no-text-recognized", "text": reason})
 
     async def _until_closed(self, turn: Turn, running: asyncio.Task) -> str:
         while not running.done():

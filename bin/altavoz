@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""altavoz: the Echo Dot in this house, for Muse and its owner.
+
+  altavoz decir "texto" [--urgente]   say it now (skipped at night and with nobody home unless --urgente)
+  altavoz temporizador 10m [nombre]   durations: 90s, 10m, 1h30m; a bare number is minutes
+  altavoz alarma 07:30 [nombre]       the next time the clock shows it
+  altavoz lista                       timers and alarms pending
+  altavoz cancelar <id|nombre|todo>   "todo" also silences one ringing
+  altavoz volumen +2 | -3             steps of the Echo's own volume buttons
+"""
+import json
+import socket
+import sys
+
+SOCKET = "/run/echo-muse/control.sock"
+
+
+def request(payload: dict) -> int:
+    try:
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(20)
+            connection.connect(SOCKET)
+            connection.sendall((json.dumps(payload) + "\n").encode())
+            answer = json.loads(connection.makefile().readline())
+    except OSError as error:
+        print(f"error: the speaker bridge is not reachable ({error})", file=sys.stderr)
+        return 2
+    if "error" in answer:
+        print(f"error: {answer['error']}", file=sys.stderr)
+        return 1
+    result = answer["result"]
+    print(("\n".join(result) if isinstance(result, list) else result) or "(nada pendiente)")
+    return 0
+
+
+def main(args: list[str]) -> int:
+    if not args or args[0] in ("-h", "--help", "ayuda"):
+        print(__doc__.strip())
+        return 0
+    command, rest = args[0], args[1:]
+    if command == "decir" and rest:
+        urgent = "--urgente" in rest
+        return request({"command": "say", "text": " ".join(a for a in rest if a != "--urgente"), "urgent": urgent})
+    if command == "temporizador" and rest:
+        return request({"command": "timer", "duration": rest[0], "label": " ".join(rest[1:])})
+    if command == "alarma" and rest:
+        return request({"command": "alarm", "time": rest[0], "label": " ".join(rest[1:])})
+    if command == "lista":
+        return request({"command": "list"})
+    if command == "cancelar" and rest:
+        which = " ".join(rest)
+        return request({"command": "cancel", "which": "all" if which in ("todo", "todos", "todas") else which})
+    if command == "volumen" and rest:
+        try:
+            return request({"command": "volume", "steps": int(rest[0])})
+        except ValueError:
+            pass
+    print(__doc__.strip(), file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

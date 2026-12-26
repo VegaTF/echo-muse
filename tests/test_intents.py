@@ -26,6 +26,12 @@ class ClassifyTest(unittest.TestCase):
         self.assertIs(classify("vale"), Intent.NONE)  # may answer a question of Muse's
         self.assertIs(classify("para nada"), Intent.NONE)
 
+    def test_volume(self):
+        for text in ("Sube el volumen", "más alto", "sube un poco"):
+            self.assertIs(classify(text), Intent.LOUDER, text)
+        for text in ("Baja el volumen", "más bajo", "baja"):
+            self.assertIs(classify(text), Intent.QUIETER, text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,19 +25,21 @@ class EchoOutput:
         self._on_stop = on_stop
         self._clock = PlaybackClock()
         self._streaming = False
+        self._rate = MUSE_RATE
         self._last_write = 0.0
 
     @property
     def queued_bytes(self) -> int:
         return self._clock.pending_bytes()
 
-    def write(self, pcm: bytes) -> int:
+    def write(self, pcm: bytes, rate: int = MUSE_RATE) -> int:
         if not self._streaming:
-            self._send("audio-start", {"rate": MUSE_RATE, "width": 2, "channels": 1})
+            self._rate = rate
+            self._send("audio-start", {"rate": rate, "width": 2, "channels": 1})
             self._streaming = True
             if self._on_start is not None:
                 self._on_start()
-        self._send("audio-chunk", {"rate": MUSE_RATE, "width": 2, "channels": 1}, pcm)
+        self._send("audio-chunk", {"rate": self._rate, "width": 2, "channels": 1}, pcm)
         self._clock.add(len(pcm))
         self._last_write = time.monotonic()
         return self.queued_bytes
@@ -51,11 +53,13 @@ class EchoOutput:
             on_drained()  # before the audio-stop, so the Echo can be moved to its next light without a wake sound
         self.end()
 
-    def play(self, pcm: bytes) -> None:
-        """A whole sound of our own, outside any reply."""
+    def play(self, pcm: bytes, rate: int = MUSE_RATE) -> float:
+        """A whole sound of our own, outside any reply; returns how long it plays."""
         self.end()
-        self.write(pcm)
+        for start in range(0, len(pcm), 8192):
+            self.write(pcm[start:start + 8192], rate)
         self.end()
+        return len(pcm) / 2 / rate
 
     def flush(self) -> int:
         dropped = self._clock.pending_bytes()
