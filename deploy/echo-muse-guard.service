@@ -1,0 +1,13 @@
+[Unit]
+Description=Keep Muse's command account off the Echo's adb and microphone
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh @ROOT@/deploy/guard-host.sh
+ExecStop=/usr/sbin/nft delete table inet echo_muse
+
+[Install]
+WantedBy=multi-user.target

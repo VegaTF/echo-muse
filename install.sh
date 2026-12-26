@@ -64,11 +64,12 @@ chmod 755 /usr/local/bin/echo-muse-alexa-login
 echo "optional: sudo echo-muse-alexa-login (see docs/casa.md)"
 
 step "Services"
-for unit in echo-muse.service echo-muse-backup.service echo-muse-backup.timer; do
+for unit in echo-muse.service echo-muse-guard.service echo-muse-backup.service echo-muse-backup.timer; do
     sed -e "s|@ROOT@|$ROOT|g" -e "s|@PYTHON@|$PYTHON|g" "$ROOT/deploy/$unit" > "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
 systemctl enable --now echo-muse-backup.timer >/dev/null
+systemctl enable echo-muse-guard >/dev/null && systemctl restart echo-muse-guard
 systemctl enable echo-muse >/dev/null
 if grep -qE '^(ECHO_HOST|MUSE_VM_ID)=$' "$CONF"; then
     echo "echo-muse enabled; start it once $CONF is filled in"
