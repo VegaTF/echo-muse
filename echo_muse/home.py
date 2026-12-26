@@ -11,6 +11,14 @@ log = logging.getLogger(__name__)
 CATEGORIES = {"LIGHT": "luz", "SMARTPLUG": "enchufe", "SWITCH": "interruptor", "THERMOSTAT": "termostato",
               "FAN": "ventilador", "AIR_CONDITIONER": "aire", "TV": "tele", "SPEAKER": "altavoz"}
 DEVICES_CACHE_SECONDS = 600
+# The Alexa app's own device query, plus which features each device has.
+LIST_DEVICES = """query listDevices { listEndpoints(listEndpointsInput: {includeHouseholdDevices: true}) { endpoints {
+  endpointId: id friendlyNameObject { value { text } } displayCategories { primary { value } } features { name } } } }"""
+MODES = {"frio": "COOL", "calor": "HEAT", "auto": "AUTO", "automatico": "AUTO", "eco": "ECO"}
+MIN_CELSIUS, MAX_CELSIUS = 16, 30
+HUES = {"rojo": 0, "naranja": 30, "amarillo": 60, "verde": 120, "cian": 180, "azul": 240, "morado": 280,
+        "violeta": 280, "rosa": 330}
+WHITES = {"blanco": 4000, "blanco calido": 2700, "blanco frio": 6500}
 SET_FEATURES = """mutation setEndpointFeatures($featureControlRequests: [FeatureControlRequest!]!) {
   setEndpointFeatures(setEndpointFeaturesInput: {featureControlRequests: $featureControlRequests}) {
     featureControlResponses { endpointId featureOperationName }
@@ -49,19 +57,58 @@ class Home:
                           "payload": {"brightness": percent}} for d in found])
         return f"{found[0]['name']} al {percent} %"
 
-    async def _find(self, name: str) -> list[dict]:
+    async def temperature(self, name: str, celsius: int) -> str:
+        if not MIN_CELSIUS <= celsius <= MAX_CELSIUS:
+            raise HomeError(f"la temperatura va de {MIN_CELSIUS} a {MAX_CELSIUS} grados")
+        found = await self._find(name, "thermostat", "temperatura")
+        await self._set([{"endpointId": d["id"], "featureName": "thermostat", "featureOperationName": "setTargetSetpoint",
+                          "payload": {"targetSetpoint": {"value": celsius, "scale": "CELSIUS"}}} for d in found])
+        return f"{found[0]['name']} a {celsius} grados"
+
+    async def mode(self, name: str, mode: str) -> str:
+        value = MODES.get(plain(mode))
+        if value is None:
+            raise HomeError("los modos son: frío, calor, automático y eco")
+        found = await self._find(name, "thermostat", "modo")
+        await self._set([{"endpointId": d["id"], "featureName": "thermostat", "featureOperationName": "setThermostatMode",
+                          "payload": {"thermostatMode": {"value": value}}} for d in found])
+        return f"{found[0]['name']} en modo {plain(mode)}"
+
+    async def color(self, name: str, color: str) -> str:
+        key = plain(color)
+        if key not in HUES and key not in WHITES:
+            raise HomeError("los colores son: " + ", ".join([*HUES, *WHITES]))
+        found = await self._find(name, "color", "color")
+        requests = []
+        for device in found:
+            if key in WHITES and "colorTemperature" in device["features"]:
+                requests.append({"endpointId": device["id"], "featureName": "colorTemperature",
+                                 "featureOperationName": "setColorTemperature",
+                                 "payload": {"colorTemperatureInKelvin": WHITES[key]}})
+            else:  # a white with no colour temperature is a colour with no saturation
+                requests.append({"endpointId": device["id"], "featureName": "color", "featureOperationName": "setColor",
+                                 "payload": {"color": {"hue": HUES.get(key, 0), "saturation": 0 if key in WHITES else 1,
+                                                       "brightness": 1}}})
+        await self._set(requests)
+        return f"{found[0]['name']} en {color.strip().lower()}"
+
+    async def _find(self, name: str, feature: str = "", what: str = "") -> list[dict]:
         devices = await self.alexa.devices()
         found = [d for d in devices if plain(d["name"]) == plain(name)]
         if not found:
             names = ", ".join(sorted({d["name"] for d in devices}))
             raise HomeError(f"no hay ningún aparato llamado {name!r}; hay: {names}")
+        if feature:
+            found = [d for d in found if feature in d.get("features", ())]
+            if not found:
+                raise HomeError(f"{name} no admite {what} en Alexa")
         return found
 
     async def _set(self, requests: list[dict]) -> None:
         # The account may hold stale copies under the same name: one that answers is enough.
         failed = await self.alexa.set_features(requests)
         if len(failed) == len(requests):
-            raise HomeError("Alexa no ha podido con ese aparato (¿apagado del interruptor o sin conexión?)")
+            raise HomeError("Alexa no llega a ese aparato: ¿está desenchufado, apagado del interruptor o sin wifi?")
 
 
 class AlexaAccount:
@@ -76,14 +123,15 @@ class AlexaAccount:
 
     async def devices(self) -> list[dict]:
         if time.monotonic() - self._devices_at > DEVICES_CACHE_SECONDS:
-            from aioamazondevices.const.queries import QUERY_DEVICE_DATA
-            body = await self._graphql({"operationName": "getDevicesBaseData", "query": QUERY_DEVICE_DATA})
+            body = await self._graphql({"operationName": "listDevices", "query": LIST_DEVICES})
             self._devices = []
             for endpoint in body["data"]["listEndpoints"]["endpoints"]:
                 category = ((endpoint.get("displayCategories") or {}).get("primary") or {}).get("value")
                 if category in CATEGORIES:
                     name = endpoint["friendlyNameObject"]["value"]["text"]
-                    self._devices.append({"id": endpoint["endpointId"], "name": name, "category": category})
+                    features = {feature["name"] for feature in endpoint.get("features") or []}
+                    self._devices.append({"id": endpoint["endpointId"], "name": name, "category": category,
+                                          "features": features})
             self._devices_at = time.monotonic()
         return self._devices
 

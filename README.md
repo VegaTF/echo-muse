@@ -37,7 +37,7 @@ Sin servicios en la nube propios ni costes de API.
 | "Para" / "Pospón quince minutos" mientras suena | La apaga / vuelve a sonar en 15 minutos exactos (9 si no dices cuántos). |
 | "Activa el Bluetooth" | Dos minutos para emparejar un móvil; después vuelve a Muse. |
 | "Para", "continúa", "siguiente", "anterior" con música | Controla la música del móvil, como en Alexa. |
-| "Apaga la luz del techo", "pon el estante al 40 %" | Los aparatos de tu cuenta de Alexa, sin un Echo con Alexa ([docs/casa.md](docs/casa.md)). |
+| "Apaga la luz del techo", "pon el estante al 40 %", "pon el aire a 23" | Los aparatos de tu cuenta de Alexa, sin un Echo con Alexa ([docs/casa.md](docs/casa.md)). |
 
 Además:
 
@@ -52,8 +52,6 @@ Además:
 
 - **Poner música por voz** ("pon música de..."): el Echo reproduce lo que mandes desde el móvil por Bluetooth.
 - **Rutinas guardadas** ("buenos días" con luces, tiempo y agenda). Muse encadena acciones si se lo pides.
-- **Temperatura, modos y color** en la domótica. Lo que tengas en la app de Alexa aparece solo, sin configurar nada,
-  y se enciende y apaga (el aire también); las bombillas además cambian de brillo.
 - **Llamadas, intercomunicador entre Echos y reconocimiento de quién habla.**
 - **Otros idiomas** que no sean español.
 
@@ -136,6 +134,9 @@ altavoz bluetooth
 altavoz casa lista
 altavoz casa enciende|apaga <nombre>
 altavoz casa brillo <nombre> <0-100>
+altavoz casa color <nombre> <color>
+altavoz casa temperatura <nombre> <16-30>
+altavoz casa modo <nombre> frío|calor|automático|eco
 ```
 
 ## Privacidad

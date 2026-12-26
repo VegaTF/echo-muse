@@ -27,6 +27,10 @@ altavoz casa lista
 altavoz casa enciende Bombilla
 altavoz casa apaga "Luz del techo"
 altavoz casa brillo Estante 40
+altavoz casa color Techo azul
+altavoz casa color Bombilla blanco cálido
+altavoz casa temperatura aire 23
+altavoz casa modo aire frío
 ```
 
 Los nombres son los de la app de Alexa, sin importar mayúsculas ni tildes. Si dos aparatos se llaman igual, se manda
@@ -35,4 +39,6 @@ a los dos y basta con que uno responda.
 ## Límites
 
 - Es la API interna de la app de Alexa, no una oficial: si Amazon la cambia, dejará de funcionar hasta adaptarla.
-- De momento: encender, apagar y brillo. Termostatos y aire acondicionado, todavía no.
+- Encender, apagar, brillo, color (rojo, naranja, amarillo, verde, cian, azul, morado, rosa y tres blancos),
+  temperatura (16–30 °C) y modo del aire o termostato (frío, calor, automático, eco). Cada orden llega solo a los
+  aparatos que la admiten en Alexa; los demás contestan que no.

@@ -3,12 +3,13 @@ import unittest
 
 from echo_muse.home import Home, HomeError
 
+LIGHT = {"power", "brightness", "color"}
 DEVICES = [
-    {"id": "e1", "name": "Bombilla", "category": "LIGHT"},
-    {"id": "e2", "name": "Bombilla", "category": "LIGHT"},
-    {"id": "e3", "name": "Techo", "category": "LIGHT"},
-    {"id": "e4", "name": "Luz del salón", "category": "LIGHT"},
-    {"id": "e5", "name": "aire", "category": "THERMOSTAT"},
+    {"id": "e1", "name": "Bombilla", "category": "LIGHT", "features": LIGHT | {"colorTemperature"}},
+    {"id": "e2", "name": "Bombilla", "category": "LIGHT", "features": LIGHT | {"colorTemperature"}},
+    {"id": "e3", "name": "Techo", "category": "LIGHT", "features": LIGHT},
+    {"id": "e4", "name": "Luz del salón", "category": "LIGHT", "features": {"power", "brightness"}},
+    {"id": "e5", "name": "aire", "category": "THERMOSTAT", "features": {"power", "thermostat"}},
 ]
 
 
@@ -61,6 +62,51 @@ class HomeTest(unittest.TestCase):
     def test_brightness_out_of_range(self):
         with self.assertRaises(HomeError):
             run(Home(FakeAlexa()).brightness("techo", 140))
+
+
+class MoreFeaturesTest(unittest.TestCase):
+    def test_air_temperature(self):
+        alexa = FakeAlexa()
+        self.assertEqual(run(Home(alexa).temperature("aire", 23)), "aire a 23 grados")
+        self.assertEqual(alexa.sent[0]["featureOperationName"], "setTargetSetpoint")
+        self.assertEqual(alexa.sent[0]["payload"], {"targetSetpoint": {"value": 23, "scale": "CELSIUS"}})
+
+    def test_temperature_out_of_range(self):
+        with self.assertRaises(HomeError):
+            run(Home(FakeAlexa()).temperature("aire", 45))
+
+    def test_air_mode_in_spanish(self):
+        alexa = FakeAlexa()
+        run(Home(alexa).mode("aire", "frío"))
+        self.assertEqual(alexa.sent[0]["payload"], {"thermostatMode": {"value": "COOL"}})
+
+    def test_unknown_mode(self):
+        with self.assertRaises(HomeError) as error:
+            run(Home(FakeAlexa()).mode("aire", "turbo"))
+        self.assertIn("frío", str(error.exception))
+
+    def test_colour_by_name(self):
+        alexa = FakeAlexa()
+        self.assertEqual(run(Home(alexa).color("techo", "azul")), "Techo en azul")
+        self.assertEqual(alexa.sent[0]["payload"], {"color": {"hue": 240, "saturation": 1, "brightness": 1}})
+
+    def test_white_uses_colour_temperature_where_there_is_one(self):
+        alexa = FakeAlexa()
+        run(Home(alexa).color("bombilla", "blanco cálido"))
+        self.assertEqual(alexa.sent[0]["featureName"], "colorTemperature")
+        self.assertEqual(alexa.sent[0]["payload"], {"colorTemperatureInKelvin": 2700})
+
+    def test_white_without_colour_temperature(self):
+        alexa = FakeAlexa()
+        run(Home(alexa).color("techo", "blanco"))
+        self.assertEqual(alexa.sent[0]["payload"]["color"]["saturation"], 0)
+
+    def test_a_device_without_the_feature_says_so(self):
+        with self.assertRaises(HomeError) as error:
+            run(Home(FakeAlexa()).color("luz del salon", "rojo"))
+        self.assertIn("color", str(error.exception))
+        with self.assertRaises(HomeError):
+            run(Home(FakeAlexa()).temperature("techo", 22))
 
 
 if __name__ == "__main__":
