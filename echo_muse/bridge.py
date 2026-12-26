@@ -313,7 +313,8 @@ class Bridge:
                 return
             self.ring_commands = None
             self.activity.learn_background(pcm16k)
-            self._maybe_record(pcm16k)
+            if self._maybe_record(pcm16k):
+                return  # recording wake word samples: no calls meanwhile
             self.wake_gate.feed(self.activity.is_speech(pcm16k), len(pcm16k) / 32000)
             self.pre_roll.feed(pcm16k)
             if self._heard_wake_word(pcm16k):
@@ -358,12 +359,12 @@ class Bridge:
         log.info("while ringing heard %r", text)
         self._ring_reply_until = 0.0
 
-    def _maybe_record(self, pcm16k: bytes) -> None:
+    def _maybe_record(self, pcm16k: bytes) -> bool:
         if not RECORDING_FLAG.exists():
-            return
+            return False
         utterance = self.idle_segmenter.feed(pcm16k, self.activity.is_speech(pcm16k))
         if utterance is None:
-            return
+            return True
         RECORDINGS_DIR.mkdir(exist_ok=True)
         path = RECORDINGS_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{len(utterance)}.wav"
         with wave.open(str(path), "wb") as clip:
@@ -371,7 +372,8 @@ class Bridge:
             clip.setsampwidth(2)
             clip.setframerate(16000)
             clip.writeframes(utterance)
-        log.info("recorded %s", path.name)
+        log.info("recorded %s (%d so far)", path.name, len(list(RECORDINGS_DIR.glob("*.wav"))))
+        return True
 
     def _heard_wake_word(self, pcm16k: bytes) -> bool:
         if WAKE_FLAG.exists():
