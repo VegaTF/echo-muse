@@ -89,7 +89,7 @@ class Control:
         name = str(request.get("name", "")).strip()
         try:
             if action == "list":
-                return await home.list()
+                return await home.names()
             if action in ("on", "off") and name:
                 return await home.power(name, action == "on")
             if action == "brightness" and name:

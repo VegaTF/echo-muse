@@ -32,7 +32,7 @@ class Home:
     def __init__(self, alexa) -> None:
         self.alexa = alexa
 
-    async def list(self) -> list[str]:
+    async def names(self) -> list[str]:
         return [f"{d['name']} ({CATEGORIES[d['category']]})" for d in await self.alexa.devices()]
 
     async def power(self, name: str, on: bool) -> str:

@@ -31,7 +31,7 @@ def run(coroutine):
 
 class HomeTest(unittest.TestCase):
     def test_lists_devices(self):
-        self.assertEqual(run(Home(FakeAlexa()).list())[0], "Bombilla (luz)")
+        self.assertEqual(run(Home(FakeAlexa()).names())[0], "Bombilla (luz)")
 
     def test_names_match_without_case_or_accents(self):
         alexa = FakeAlexa()
