@@ -43,9 +43,15 @@ class EchoOutput:
         while self._streaming and (self._clock.pending_bytes() > 0
                                    or time.monotonic() - self._last_write < quiet_seconds):
             await asyncio.sleep(0.05)
-        self.end()
         if on_drained is not None:
-            on_drained()  # also for a response that carried no audio at all
+            on_drained()  # before the audio-stop, so the Echo can be moved to its next light without a wake sound
+        self.end()
+
+    def play(self, pcm: bytes) -> None:
+        """A whole sound of our own, outside any reply."""
+        self.end()
+        self.write(pcm)
+        self.end()
 
     def flush(self) -> int:
         dropped = self._clock.pending_bytes()
