@@ -28,6 +28,7 @@ CALL_IDLE_BACKSTOP_SECONDS = 30
 # While this file exists, idle speech is saved as WAV clips: real recordings to train the wake word with.
 RECORDING_FLAG = Path("/run/echo-muse/record")
 RECORDINGS_DIR = Path(__file__).resolve().parents[1] / "recordings"
+CHIME_SECONDS = 0.6  # the sound plus the Echo's playback latency
 # 10 s of microphone audio at most while Muse admits the call.
 MIC_QUEUE_CHUNKS = 400
 
@@ -282,10 +283,11 @@ class Bridge:
             await self.muse.close()
         finally:
             turn.output.end()
-            # The Echo keeps its ring lit until told the turn ended; then the closing sound.
-            if turn.ring in ("listening", "thinking") or reason in ("no_speech", "error"):
-                turn.send("error", {"code": "stt-no-text-recognized", "text": reason})
+            # Under duplex the Echo treats any audio-stop as "the request goes on": only this error ends its turn,
+            # so it always comes last, once the closing sound has played.
             turn.output.play(closing_chime())
+            await asyncio.sleep(CHIME_SECONDS)
+            turn.send("error", {"code": "stt-no-text-recognized", "text": reason})
             log.info("turn ended: %s", reason)
 
     async def _until_closed(self, turn: Turn, running: asyncio.Task) -> str:

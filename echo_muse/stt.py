@@ -11,7 +11,7 @@ class UtteranceSegmenter:
     """Cuts the microphone stream into utterances: speech followed by a short silence."""
 
     END_SILENCE_SECONDS = 0.6
-    MAX_SECONDS = 4.0  # longer speech is a request for Muse, not a command for the speaker
+    MAX_SECONDS = 8.0  # long enough for "oye, vamos a hablar de..."; longer speech is only for Muse
     MIN_SPEECH_SECONDS = 0.25
 
     def __init__(self) -> None:

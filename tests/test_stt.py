@@ -28,7 +28,7 @@ class SegmenterTest(unittest.TestCase):
         self.assertIsNone(self.feed(segmenter, False, 0.7))
 
     def test_long_speech_is_left_to_muse(self):
-        self.assertIsNone(self.feed(UtteranceSegmenter(), True, 5))
+        self.assertIsNone(self.feed(UtteranceSegmenter(), True, 9))
 
 
 if __name__ == "__main__":
