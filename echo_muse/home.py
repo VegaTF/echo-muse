@@ -246,7 +246,9 @@ class AlexaAccount:
             input_data=payload, json_data=True)
         if response.status != 200:
             self._api = None  # log in again next time
-            raise HomeError(f"Alexa respondió {response.status}")
+            if response.status in (401, 403):
+                raise HomeError("la sesión de Amazon ha caducado: hay que entrar otra vez con sudo echo-muse-alexa-login")
+            raise HomeError(f"Alexa no responde ahora mismo (error {response.status})")
         return json.loads(await response.text())
 
     async def _connect(self):

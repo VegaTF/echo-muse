@@ -1,5 +1,6 @@
 """Listens to the Echo's microphone stream, wakes on the wake word and hands each turn to a Muse voice call."""
 import asyncio
+import json
 import logging
 import os
 import time
@@ -154,7 +155,9 @@ class Bridge:
         self.pre_roll = PreRoll()
         self.health = Health(command_notifier(settings.notify_command), speak=self._say_alert)
         self.heartbeat = settings.state_dir / "heartbeat"
-        self.notices: list[str] = []  # said at the end of the owner's next call, never on their own
+        # Said at the end of the owner's next call, never on their own; kept on disk through restarts.
+        self.notices_file = settings.state_dir / "notices.json"
+        self.notices: list[str] = self._load_notices()
         self._note_time_off()
         self.pairing: asyncio.Task | None = None
         self.music = Music(EchoShell(settings.echo_adb))
@@ -181,9 +184,13 @@ class Bridge:
     @staticmethod
     def _wake_detector(settings: Settings):
         if settings.wake_model:  # a model of your own, such as the "oye mius" one trained in training/
-            from .wake_word import OwnWakeWord
-            log.info("wake word model: %s", settings.wake_model.name)
-            return OwnWakeWord(settings.wake_model, settings.wake_sensitivity, settings.wake_verifier)
+            try:
+                from .wake_word import OwnWakeWord
+                detector = OwnWakeWord(settings.wake_model, settings.wake_sensitivity, settings.wake_verifier)
+                log.info("wake word model: %s", settings.wake_model.name)
+                return detector
+            except Exception as error:  # openWakeWord gone (an SDK update) or a bad model: "Hey Muse" still works
+                log.warning("own wake word not usable (%s): back to Hey Muse", error)
         os.environ.setdefault("MUSE_WAKEWORD_LIBRARY", str(settings.wake_library))
         from musegadget.wakeword import WakeWordDetector
         return WakeWordDetector(sensitivity=settings.wake_sensitivity)
@@ -192,9 +199,14 @@ class Bridge:
     def _shadow_detector(settings: Settings):
         if not settings.shadow_wake_model:
             return None
-        from .wake_word import OwnWakeWord, ShadowWakeWord
+        try:
+            from .wake_word import OwnWakeWord, ShadowWakeWord
+            shadow = ShadowWakeWord(OwnWakeWord(settings.shadow_wake_model, "default", settings.wake_verifier))
+        except Exception as error:  # only a trial: it must never keep the speaker from starting
+            log.warning("shadow wake word not usable: %s", error)
+            return None
         log.info("shadow wake word model: %s", settings.shadow_wake_model.name)
-        return ShadowWakeWord(OwnWakeWord(settings.shadow_wake_model, "default", settings.wake_verifier))
+        return shadow
 
     async def serve_forever(self) -> None:
         background = [asyncio.create_task(job) for job in (
@@ -321,6 +333,20 @@ class Bridge:
     def add_notice(self, text: str) -> None:
         if text not in self.notices:
             self.notices.append(text)
+            self._save_notices()
+
+    def _load_notices(self) -> list[str]:
+        try:
+            notices = json.loads(self.notices_file.read_text())
+        except (OSError, ValueError):
+            return []
+        return [text for text in notices if isinstance(text, str)] if isinstance(notices, list) else []
+
+    def _save_notices(self) -> None:
+        try:
+            self.notices_file.write_text(json.dumps(self.notices, ensure_ascii=False))
+        except OSError as error:
+            log.warning("could not keep the notices: %s", error)
 
     async def _serve_echo(self) -> None:
         reader, writer = await asyncio.open_connection(self.settings.echo_host, self.settings.echo_port)
@@ -622,6 +648,7 @@ class Bridge:
                 self.notices.insert(0, text)  # no voice right now: next call
                 return
             log.info("notice said: %s", text)
+            self._save_notices()
             await asyncio.sleep(turn.output.play(*spoken))
 
     async def _until_closed(self, turn: Turn, running: asyncio.Task) -> str:
