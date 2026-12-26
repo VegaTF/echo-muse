@@ -24,6 +24,7 @@ from .muse import MuseLink
 from .commands import RING_VOCABULARY, CommandRecognizer
 from .stt import UtteranceSegmenter
 from .wake_gate import WakeGate
+from .echo_web import EchoWeb, NoticeRing
 from .false_wakes import FalseWakeLog, OwnWakeClips, PreRoll
 from .health import Health, command_notifier
 from .bluetooth import EsphomeSwitch, Pairing
@@ -148,6 +149,7 @@ class Bridge:
         self.second = self._second_detector(settings)
         self.own_clips = OwnWakeClips(settings.state_dir / "wake-clips") if self.second is not None else None
         self._own_wake = False
+        self._background: set[asyncio.Task] = set()
         self.activity = VoiceActivity()
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
@@ -161,6 +163,7 @@ class Bridge:
         self.heartbeat = settings.state_dir / "heartbeat"
         # Said at the end of the owner's next call, never on their own; kept on disk through restarts.
         self.notices_file = settings.state_dir / "notices.json"
+        self.ring = NoticeRing(EchoWeb(settings.echo_host, settings.state_dir / "echo-web.key"))
         self.notices: list[str] = self._load_notices()
         self._note_time_off()
         self.pairing: asyncio.Task | None = None
@@ -351,6 +354,13 @@ class Bridge:
         if text not in self.notices:
             self.notices.append(text)
             self._save_notices()
+        self._update_ring()
+
+    def _update_ring(self) -> None:
+        """An amber breath on the ring while notices wait, as a stock Echo's notifications: seen, never heard."""
+        task = asyncio.get_running_loop().create_task(self.ring.show(bool(self.notices)))
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
 
     def _load_notices(self) -> list[str]:
         try:
@@ -374,6 +384,8 @@ class Bridge:
         self.writer = writer
         asyncio.create_task(self._prewarm())
         asyncio.create_task(self._guard_echo(writer.get_extra_info("sockname")[0]))
+        self.ring.forget()  # a restarted Echo has lost it
+        self._update_ring()
         try:
             while True:
                 event = await self._next_event(reader, writer)
@@ -687,6 +699,7 @@ class Bridge:
             log.info("notice said: %s", text)
             self._save_notices()
             await asyncio.sleep(turn.output.play(*spoken))
+        self._update_ring()
 
     async def _until_closed(self, turn: Turn, running: asyncio.Task) -> str:
         while not running.done():
