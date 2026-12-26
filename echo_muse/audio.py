@@ -72,7 +72,10 @@ class VoiceActivity:
         self.floor = floor
 
     def learn_background(self, pcm: bytes) -> None:
-        self.floor = 0.98 * self.floor + 0.02 * rms(pcm)
+        # Falls fast to a quieter room but rises slowly, so a long stretch of talking is not taken for background.
+        level = rms(pcm)
+        rate = 0.1 if level < self.floor else 0.002
+        self.floor += rate * (level - self.floor)
 
     def is_speech(self, pcm: bytes) -> bool:
         return rms(pcm) >= max(self.MIN_SPEECH_RMS, self.floor * self.FLOOR_FACTOR)

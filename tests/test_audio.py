@@ -32,6 +32,27 @@ class WyomingTest(unittest.TestCase):
         self.assertTrue(rest.endswith(b"\x01\x02"))
 
 
+
+class VoiceActivityTest(unittest.TestCase):
+    def test_talking_for_seconds_is_still_speech(self):
+        from echo_muse.audio import VoiceActivity
+        import array
+        voice = array.array("h", [3000, -3000] * 160).tobytes()
+        activity = VoiceActivity()
+        for _ in range(250):  # 5 s of 20 ms chunks
+            activity.learn_background(voice)
+        self.assertTrue(activity.is_speech(voice))
+
+    def test_a_steady_fan_becomes_background(self):
+        from echo_muse.audio import VoiceActivity
+        import array
+        fan = array.array("h", [900, -900] * 160).tobytes()
+        activity = VoiceActivity()
+        for _ in range(3000):  # a minute
+            activity.learn_background(fan)
+        self.assertFalse(activity.is_speech(fan))
+
+
 if __name__ == "__main__":
     unittest.main()
 
