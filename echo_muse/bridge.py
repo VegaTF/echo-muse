@@ -153,6 +153,7 @@ class Bridge:
         self.pre_roll = PreRoll()
         self.health = Health(command_notifier(settings.notify_command), speak=self._say_alert)
         self.heartbeat = settings.state_dir / "heartbeat"
+        self.notices: list[str] = []  # said at the end of the owner's next call, never on their own
         self._note_time_off()
         self.pairing: asyncio.Task | None = None
         self.music = Music(EchoShell(settings.echo_adb))
@@ -302,7 +303,12 @@ class Bridge:
             log.debug("could not write the heartbeat: %s", error)
 
     async def _say_alert(self, text: str) -> bool:
-        return await self.announcer.say(text) == "queued"
+        self.add_notice(text)
+        return True
+
+    def add_notice(self, text: str) -> None:
+        if text not in self.notices:
+            self.notices.append(text)
 
     async def _serve_echo(self) -> None:
         reader, writer = await asyncio.open_connection(self.settings.echo_host, self.settings.echo_port)
@@ -589,9 +595,21 @@ class Bridge:
         if failure is not None:
             await asyncio.sleep(turn.output.play(*failure) + CHIME_SECONDS)
         else:
+            await self._say_notices(turn)
             turn.output.play(closing_chime())
             await asyncio.sleep(CHIME_SECONDS)
         turn.send("error", {"code": "stt-no-text-recognized", "text": reason})
+
+    async def _say_notices(self, turn: Turn) -> None:
+        """What went wrong while nobody was listening, told once the owner calls again."""
+        while self.notices:
+            text = self.notices.pop(0)
+            spoken = await self.phrases.get(text)
+            if spoken is None:
+                self.notices.insert(0, text)  # no voice right now: next call
+                return
+            log.info("notice said: %s", text)
+            await asyncio.sleep(turn.output.play(*spoken))
 
     async def _until_closed(self, turn: Turn, running: asyncio.Task) -> str:
         while not running.done():

@@ -99,7 +99,7 @@ class Announcer:
                     await self._play(writer, closing_chime(), 24000)
                 elif item.alarm is not None and time.time() - item.alarm.due > LATE_ALARM_SECONDS:
                     log.info("%s %s missed", item.alarm.kind, item.alarm.id)
-                    await self._announce(writer, missed_alarm_text(item.alarm))
+                    self.bridge.add_notice(missed_alarm_text(item.alarm))  # told on the next call, not out of the blue
                 elif item.alarm is not None:
                     await self._ring(writer, item)
                 else:
