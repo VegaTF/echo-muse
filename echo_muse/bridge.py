@@ -234,6 +234,8 @@ class Bridge:
             await asyncio.gather(turn.task, return_exceptions=True)  # its closing sound first
         result = await self.make_pairing().run()
         log.info("Bluetooth pairing: %s", result)
+        if result == "failed":
+            await self.announcer.say(NO_ADB_PHRASE, urgent=True)
 
     async def _watch_music(self) -> None:
         if not self.settings.echo_adb:
