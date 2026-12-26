@@ -34,8 +34,8 @@ WAKE_FLAG = Path("/run/echo-muse/wake")
 INJECT_FILE = Path("/run/echo-muse/inject.pcm")
 RECORDINGS_DIR = Path(__file__).resolve().parents[1] / "recordings"
 CHIME_SECONDS = 0.6
-# The longest the speaker listens without Muse starting to work on a request.
-LISTEN_MAX_SECONDS = 15  # the sound plus the Echo's playback latency
+# After the user speaks Muse can take several seconds to start on it: wait this long before giving up.
+MUSE_RESPONSE_WAIT_SECONDS = 8  # the sound plus the Echo's playback latency
 # 10 s of microphone audio at most while Muse admits the call.
 MIC_QUEUE_CHUNKS = 400
 
@@ -54,7 +54,7 @@ class Turn:
         self.task: asyncio.Task | None = None
         self.deadline: float | None = None  # when to close if nobody speaks
         self.window = 0.0                   # seconds of silence the current listening allows
-        self.listening_since: float | None = None
+        self.last_voice: float | None = None
         self.ring = "listening"             # what the Echo's light shows: listening, thinking or speaking
 
     @property
@@ -74,20 +74,19 @@ class Turn:
             self.ring = "idle"
 
     def listen(self, window: float) -> None:
-        """Wait for the user: close after this much silence, and after LISTEN_MAX_SECONDS whatever happens."""
+        """Wait for the user: close after this much silence."""
         now = time.monotonic()
         self.window, self.deadline = window, now + window
-        if self.listening_since is None:
-            self.listening_since = now
 
     def hold(self) -> None:
         """Muse has the turn (working or speaking): no silence limit."""
-        self.deadline = self.listening_since = None
+        self.deadline = None
 
     def heard_voice(self) -> None:
-        # Noise looks like voice too, so voice only postpones the close; Muse working is what holds the turn.
+        # While the user talks the turn never closes, however long; it closes once they have been quiet a while.
         if self.deadline is not None and not self.state.closing:
-            self.deadline = max(self.deadline, time.monotonic() + self.window)
+            self.last_voice = time.monotonic()
+            self.deadline = max(self.deadline, self.last_voice + max(self.window, MUSE_RESPONSE_WAIT_SECONDS))
 
     def show_listening(self) -> None:
         # Sent while a reply still plays (duplex) this lights the ring with no wake sound.
@@ -346,11 +345,11 @@ class Bridge:
     async def _until_closed(self, turn: Turn, running: asyncio.Task) -> str:
         while not running.done():
             now = time.monotonic()
-            if turn.listening_since is not None and now - turn.listening_since >= LISTEN_MAX_SECONDS:
-                turn.deadline = now  # voice-like noise for this long without Muse taking it up: give up
             if turn.deadline is not None and now >= turn.deadline:
                 running.cancel()  # VoiceCall still sends its end-call while cancelled
                 await asyncio.gather(running, return_exceptions=True)
+                if turn.last_voice is not None and not turn.state.closing:
+                    log.info("closing %.1f s after the last voice", now - turn.last_voice)
                 return "closed" if turn.state.closing else "turn_done"
             await asyncio.wait({running}, timeout=0.1)
         return running.result()

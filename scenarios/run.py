@@ -73,12 +73,15 @@ async def silence_after_wake(s: Scenario) -> None:
     s.check_clean_close()
 
 
-async def noise_after_wake(s: Scenario) -> None:
-    s.muse.deaf = True
-    s.echo.noise_level = 4000
+async def long_talk_is_never_cut(s: Scenario) -> None:
+    s.muse.deaf = True  # Muse waits for the user to finish
     await s.wake()
-    closed = await s.until_closed(20)
-    s.check(closed is not None and closed <= 16, f"noise alone must not keep it listening, closed at {closed}")
+    s.echo.noise_level = 4000  # voice-level sound for 40 s
+    await asyncio.sleep(40)
+    s.check(s.bridge.turn is not None and s.bridge.turn.active, "the turn must stay open while the user talks")
+    s.echo.noise_level = 60
+    closed = await s.until_closed(12)
+    s.check(closed is not None and closed <= 9, f"should close ~8 s after the user stops, closed after {closed}")
     s.check_clean_close()
 
 
@@ -239,7 +242,7 @@ async def echo_restarts(s: Scenario) -> None:
 
 SCENARIOS = {
     "silence_after_wake": ([], silence_after_wake),
-    "noise_after_wake": ([], noise_after_wake),
+    "long_talk_is_never_cut": ([], long_talk_is_never_cut),
     "quiet_after_wake_muse_hears_something": ([], quiet_after_wake_muse_hears_something),
     "single_question": ([Reply("Son las cinco.")], single_question),
     "question_back_waits_then_closes": ([Reply("¿A qué hora?")], question_back_waits_then_closes),
