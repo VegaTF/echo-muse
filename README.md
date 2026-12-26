@@ -1,88 +1,99 @@
 # echo-muse
 
-Turns an Amazon Echo Dot into a voice speaker for **Muse**, Meta's AI assistant: say "Oye Muse", ask, and it answers
-and hangs up, like Alexa, but it is your own Muse, with its memory, calendar and tools. It also does what people use
-a smart speaker for every day: timers and alarms, volume, music from a phone over Bluetooth.
+Convierte un Amazon Echo Dot en un altavoz para **Muse**, el asistente de IA de Meta: dices "Oye Muse", preguntas, te
+contesta y cuelga, como Alexa, pero es tu Muse, con su memoria, tu calendario y sus herramientas. Y hace lo que se le
+pide a diario a un altavoz: temporizadores y alarmas, volumen y música del móvil por Bluetooth.
 
-The Echo runs [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) instead of Alexa and streams its
-microphone to this bridge on a home server, which detects the wake word and holds a realtime voice call with Muse
-through the [Muse Gadget SDK](https://github.com/meta/muse-gadget-sdk). No cloud service of its own, no API costs.
+El Echo lleva [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) en lugar de Alexa y manda su micrófono
+a este puente, que corre en un servidor de casa, detecta la palabra de activación y mantiene una llamada de voz en
+tiempo real con Muse mediante el [Muse Gadget SDK](https://github.com/meta/muse-gadget-sdk). Sin servicios en la
+nube propios ni costes de API.
 
-> The speaker's own commands, its spoken messages and the docs for Muse are in **Spanish** for now. Other languages
-> need a Vosk model and the phrase lists in `echo_muse/intents.py`; contributions welcome.
+[![tests](https://github.com/VegaTF/echo-muse/actions/workflows/tests.yml/badge.svg)](https://github.com/VegaTF/echo-muse/actions/workflows/tests.yml)
 
-## What it does
+> De momento solo en **español**. Otro idioma necesita un modelo de Vosk y las frases de `echo_muse/intents.py`;
+> las contribuciones son bienvenidas.
 
-| Say | What happens |
+## Qué hace
+
+| Dices | Qué pasa |
 |---|---|
-| "Oye Muse, ¿qué tengo mañana?" | Muse answers and the call closes. If Muse asks something back, the speaker keeps listening. |
-| "Oye Muse" and nothing | Closes after 5 s. A wake word said mid-sentence is ignored; said twice, it is taken. |
-| "Para", "cállate" | Cuts Muse off at once. "Oye Muse" mid-reply cuts it off and listens. |
-| "Gracias", "ya está", "adiós" | Muse finishes its sentence and the call closes. |
-| "Vamos a hablar un rato" | Conversation mode: listens between replies until you say goodbye. |
-| "Sube el volumen", "más bajo" | The Echo's own volume, with its own sound, no words. |
-| "Pon un temporizador de diez minutos" | Muse sets it; it rings like an alarm clock. |
-| "Despiértame los laborables a las siete" | A repeating alarm. "Mañana no me despiertes" skips one. |
-| "Para" / "Pospón quince minutos" while it rings | Stops it / rings again in exactly 15 minutes (9 by default). |
-| "Activa el Bluetooth" | Two minutes for a phone to pair; then back to Muse. |
+| "Oye Muse, ¿qué tengo mañana?" | Muse responde y la llamada se cierra. Si Muse te pregunta algo, sigue escuchando. |
+| "Oye Muse" y nada más | Se cierra a los 5 s. Dicho a mitad de una frase se ignora; dicho dos veces seguidas, vale. |
+| "Para", "cállate" | Corta a Muse en el acto. "Oye Muse" mientras habla lo corta y te escucha. |
+| "Gracias", "ya está", "adiós" | Muse acaba su frase y la llamada se cierra. |
+| "Vamos a hablar un rato" | Modo charla: escucha entre respuestas hasta que te despides. |
+| "Sube el volumen", "más bajo" | El volumen del propio Echo, con su sonido, sin palabras. |
+| "Pon un temporizador de diez minutos" | Muse lo pone; suena como un despertador. |
+| "Despiértame los laborables a las siete" | Una alarma que se repite. "Mañana no me despiertes" se salta una. |
+| "Para" / "Pospón quince minutos" mientras suena | La apaga / vuelve a sonar en 15 minutos exactos (9 si no dices cuántos). |
+| "Activa el Bluetooth" | Dos minutos para emparejar un móvil; después vuelve a Muse. |
+| "Para", "pausa", "continúa", "siguiente", "anterior" con música | Controla la música del móvil, como en Alexa. |
 
-Muse can also speak on its own (`altavoz decir`), never in the quiet hours unless urgent, and only when someone is
-home if you list your phones. You get a message if the speaker stops working.
+Muse también puede hablar por su cuenta (`altavoz decir`): nunca en las horas de silencio salvo urgencias, y solo
+si hay alguien en casa si le dices qué móviles mirar. Si el altavoz deja de funcionar, te llega un aviso.
 
-## Requirements
+## Qué necesitas
 
-- An Echo Dot 4 with echo-dot-assist installed (other Echos it supports should mostly work).
-- A Linux host on the same network, always on (a home server or a Raspberry Pi 4/5), with `adb`.
-- A Muse account with the Gadget SDK installed and paired on that host (`/opt/musegadget`).
-- The SDK's wake word library, built with its `linux/wakeword/build.sh --out build/wakeword`.
+- Un Echo Dot 4 con echo-dot-assist (otros Echo que admita deberían funcionar casi todo).
+- Un equipo Linux en la misma red y siempre encendido (un servidor de casa o una Raspberry Pi 4/5), con `adb`.
+- Una cuenta de Muse con el Gadget SDK instalado y emparejado en ese equipo (`/opt/musegadget`).
+- La librería de la palabra de activación del SDK, compilada con su `linux/wakeword/build.sh --out build/wakeword`.
 
-## Install
+## Instalación
 
-1. Set up the Echo: [docs/echo-setup.md](docs/echo-setup.md).
-2. On the host:
+1. Prepara el Echo: [docs/echo.md](docs/echo.md).
+2. En el equipo:
    ```sh
    git clone https://github.com/VegaTF/echo-muse && cd echo-muse
    sudo ./install.sh
    ```
-   It installs the Python packages into the SDK's environment, downloads the Vosk model, installs the `altavoz`
-   command and the services (the bridge and a daily backup), and creates `/etc/echo-muse/echo-muse.conf`.
-3. Fill in `ECHO_HOST` and `MUSE_VM_ID` in that file (every setting is explained in [.env.example](.env.example)),
-   add Muse's account to the `muse` group, and `sudo systemctl restart echo-muse`.
-4. Teach Muse how to behave on the speaker: [docs/muse-instructions.md](docs/muse-instructions.md).
+   Instala los paquetes de Python en el entorno del SDK, descarga el modelo de Vosk, instala la orden `altavoz` y
+   los servicios (el puente y una copia de seguridad diaria), y crea `/etc/echo-muse/echo-muse.conf`.
+3. Rellena `ECHO_HOST` y `MUSE_VM_ID` en ese archivo (cada ajuste está explicado en [.env.example](.env.example)),
+   añade la cuenta de Muse al grupo `muse` y ejecuta `sudo systemctl restart echo-muse`.
+4. Enseña a Muse a comportarse en el altavoz: [docs/muse.md](docs/muse.md).
 
-Logs: `journalctl -u echo-muse -f`. Run `sudo ./install.sh` again after pulling an update.
+Registro: `journalctl -u echo-muse -f`. Tras actualizar con `git pull`, vuelve a ejecutar `sudo ./install.sh`.
 
-## The `altavoz` command
+## La orden `altavoz`
 
-What Muse runs to drive the speaker; you can too (members of the `muse` group):
+Es lo que usa Muse para manejar el altavoz; tú también puedes (miembros del grupo `muse`):
 
 ```sh
-altavoz temporizador 10m pasta          altavoz lista
-altavoz alarma 07:00 --repetir laborables altavoz cancelar <id|nombre|todo>
-altavoz saltar <id|nombre>              altavoz posponer [minutos]
+altavoz temporizador 10m pasta
+altavoz alarma 07:00 trabajo --repetir laborables
+altavoz lista
+altavoz cancelar <id|nombre|todo>
+altavoz saltar <id|nombre>
+altavoz posponer [minutos]
 altavoz decir "La lavadora ha terminado" [--urgente]
-altavoz volumen +2                      altavoz bluetooth
+altavoz volumen +2
+altavoz bluetooth
 ```
 
-## How it works
+## Cómo funciona
 
-See [docs/architecture.md](docs/architecture.md). In short: one realtime Muse call per wake word; a small
-closed-vocabulary recognizer (Vosk) for the speaker's own commands; a state machine that decides when a call is
-over; and the Echo's ring and sounds kept in step with what is really playing.
+Lo cuenta [docs/arquitectura.md](docs/arquitectura.md). En corto: una llamada de Muse por cada "Oye Muse"; un
+reconocedor de vocabulario cerrado (Vosk) para las órdenes del propio altavoz; una máquina de estados que decide
+cuándo ha terminado la llamada; y el anillo y los sonidos del Echo sincronizados con lo que de verdad suena.
 
-## Development
+## Desarrollo
 
 ```sh
-python3 -m unittest discover tests                    # unit tests
-/opt/musegadget/venv/bin/python -m scenarios.run      # whole turns against a simulated Echo and Muse
+python3 -m unittest discover tests                    # pruebas unitarias (también en GitHub en cada cambio)
+/opt/musegadget/venv/bin/python -m scenarios.run      # llamadas completas contra un Echo y un Muse simulados
 ```
 
-The scenarios need a [Piper](https://github.com/rhasspy/wyoming-piper) voice on `127.0.0.1:10200` for the speech.
-On a running bridge, creating `/run/echo-muse/wake` acts as a wake word and `/run/echo-muse/inject.pcm` (16 kHz PCM)
-replaces the microphone after it: a scripted request on the real Echo.
+Los escenarios necesitan una voz de [Piper](https://github.com/rhasspy/wyoming-piper) en `127.0.0.1:10200`. Con el
+puente en marcha, crear `/run/echo-muse/wake` equivale a decir la palabra de activación, y `/run/echo-muse/inject.pcm`
+(PCM a 16 kHz) sustituye al micrófono justo después: una petición de prueba en el Echo real.
 
-## Not yet
+## Pendiente
 
-- The wake word is the SDK's "Hey Muse"; a model trained for "Oye Muse" in Spanish is in progress (`training/`).
-- Smart home devices: Muse controls what it can reach itself; nothing here talks to lights or plugs directly.
-- Calls on the Echo are not used.
+- La palabra de activación es "Hey Muse", la del SDK; se está entrenando un modelo para "Oye Muse" (`training/`).
+- Domótica: Muse controla lo que alcanza por sí mismo; el puente no habla con luces ni enchufes.
+
+## Licencia
+
+[MIT](LICENSE): úsalo, modifícalo y compártelo como quieras, manteniendo el aviso de autoría.

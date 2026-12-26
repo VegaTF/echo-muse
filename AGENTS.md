@@ -9,8 +9,8 @@ in the Muse Gadget SDK's venv (`/opt/musegadget/venv`); asyncio throughout; no w
 - `echo_muse/turn.py`: what follows each reply (`TurnState.next`). Pure, unit-tested.
 - Speaker's own commands: `intents.py` (phrases, Spanish) + `commands.py` (Vosk closed vocabulary).
 - Speaking on its own: `announcer.py`, `schedule.py`, `policy.py`; `control.py` + `bin/altavoz` expose them.
-- The Echo itself: `echo_shell.py` (adb), `volume.py`, `bluetooth.py` (pairing via ESPHome).
-- How it all fits and why: `docs/architecture.md`. Echo-side setup: `docs/echo-setup.md`.
+- The Echo itself: `echo_shell.py` (adb), `volume.py`, `media.py` (phone music), `bluetooth.py` (pairing via ESPHome).
+- How it all fits and why: `docs/arquitectura.md`. Echo-side setup: `docs/echo.md`. Muse side: `docs/muse.md`.
 
 ## Working on it
 
@@ -26,7 +26,7 @@ in the Muse Gadget SDK's venv (`/opt/musegadget/venv`); asyncio throughout; no w
 
 ## Conventions
 
-- Code, comments and docs in English; spoken phrases and the speaker's vocabulary in Spanish.
+- Code and comments in English; README, docs, spoken phrases and the speaker's vocabulary in Spanish.
 - Commits in Spanish, Conventional Commits, imperative, one unit each.
 - Settings come from environment variables (`config.py`, documented in `.env.example`); new ones go in both.
 - Maintainer's notes (decisions, pending work, this deployment): `contexto/`, local only, in Spanish.

@@ -1,16 +1,14 @@
-# Teaching Muse about the speaker
+# Enseñar a Muse a usar el altavoz
 
-Muse learns how to behave on the Echo from one chat message, which it keeps in its memory. Send it once, after
-pairing `musegadget` and installing the bridge:
+Muse aprende a comportarse en el Echo con un mensaje de chat que guarda en su memoria. Envíalo una vez, después de
+emparejar `musegadget` e instalar el puente:
 
 ```sh
-sed -n '/^---8<---$/,/^--->8---$/p' docs/muse-instructions.md | sed '1d;$d' \
+sed -n '/^---8<---$/,/^--->8---$/p' docs/muse.md | sed '1d;$d' \
   | sudo /opt/musegadget/venv/bin/musegadget send-user-msg --wait 120 -
 ```
 
-Muse should answer with a one-line confirmation. Edit the text first if your speaker is not in a bedroom or your
-quiet hours differ. Muse answers in the language you write to it, and the speaker's own commands are Spanish
-(see the README), so the message is Spanish too.
+Muse debería contestar con una frase de confirmación. Antes, adapta el texto si tus horas de silencio son otras.
 
 ---8<---
 Muse, guarda esto en tu memoria para siempre. Tengo un Echo Dot en casa conectado a ti. Cuando te hable desde él
@@ -36,6 +34,7 @@ dispositivo):
   yo diciéndoselo al altavoz mientras suena.
 - `altavoz decir "texto"`: para avisarme de algo por tu cuenta. De noche no suena salvo con `--urgente`.
 - `altavoz volumen +2` o `-2`. `altavoz bluetooth`: deja emparejar un móvil 2 minutos.
+- La música del móvil (pausa, siguiente) la controla el altavoz solo: no hagas nada si te lo pido mientras suena.
 
 Las acciones del altavoz no se explican, el Dot ya da su señal:
 - Volumen: ejecútalo y no digas nada.
