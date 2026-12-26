@@ -12,14 +12,18 @@ NOTIFY_TIMEOUT_SECONDS = 30
 
 ECHO_DOWN = "El Echo lleva {minutes} min sin conectar con el puente de Muse."
 ECHO_BACK = "El Echo vuelve a estar conectado."
+# Said by the speaker itself once it works again: with no NOTIFY_COMMAND, the only way the owner learns of it.
+SPOKEN_BACK = "Aviso: el altavoz ha estado {minutes} minutos sin funcionar."
 MUSE_DOWN = "El altavoz no consigue conectar con Muse ({failures} intentos seguidos)."
 MUSE_BACK = "El altavoz vuelve a conectar con Muse."
 
 
 class Health:
     def __init__(self, notify: Callable[[str], Awaitable[None]], echo_grace_seconds: float = ECHO_GRACE_SECONDS,
-                 muse_failures: int = MUSE_FAILURES) -> None:
+                 muse_failures: int = MUSE_FAILURES, speak: Callable[[str], Awaitable[bool]] | None = None) -> None:
         self._notify = notify
+        self._speak = speak  # True once said; False keeps it for the next check (quiet hours)
+        self._to_say: list[str] = []
         self._echo_grace = echo_grace_seconds
         self._muse_limit = muse_failures
         self._echo_down_since: float | None = None
@@ -29,10 +33,18 @@ class Health:
         self._pending: list[str] = []
 
     def echo_up(self, now: float) -> None:
-        self._echo_down_since = None
+        down, self._echo_down_since = self._echo_down_since, None
         if self._echo_reported:
             self._echo_reported = False
             self._pending.append(ECHO_BACK)
+            if down is not None:
+                self._to_say.append(SPOKEN_BACK.format(minutes=max(1, round((now - down) / 60))))
+
+    def was_off(self, seconds: float, now: float) -> None:
+        """The bridge itself did not run (server off, restarted after a crash): counts as the Echo being down."""
+        if seconds >= self._echo_grace:
+            self._echo_down_since = now - seconds
+            self._echo_reported = True
 
     def echo_down(self, now: float) -> None:
         if self._echo_down_since is None:
@@ -62,6 +74,16 @@ class Health:
                 await self._notify(message)
             except Exception as error:  # the alert path must never take the bridge down
                 log.warning("could not send the alert: %s", error)
+        if self._speak is not None:
+            waiting, self._to_say = self._to_say, []
+            for message in waiting:
+                try:
+                    said = await self._speak(message)
+                except Exception as error:
+                    log.warning("could not say the alert: %s", error)
+                    said = False
+                if not said:
+                    self._to_say.append(message)
 
 
 def command_notifier(command: str) -> Callable[[str], Awaitable[None]]:

@@ -3,7 +3,8 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from echo_muse.schedule import Alarms, next_on_days, parse_clock, parse_days, parse_duration
+from echo_muse.announcer import missed_alarm_text
+from echo_muse.schedule import Alarm, Alarms, next_on_days, parse_clock, parse_days, parse_duration
 
 
 class ParseTest(unittest.TestCase):
@@ -113,6 +114,15 @@ class RepeatTest(unittest.TestCase):
             path = Path(folder) / "alarms.json"
             path.write_text('[{"id": "a1", "due": 1.0, "label": "", "kind": "timer"}]')
             self.assertEqual(Alarms(path).pending()[0].days, "")
+
+
+class MissedAlarmTest(unittest.TestCase):
+    def test_names_what_was_missed_and_when(self):
+        due = datetime(2026, 12, 27, 7, 30).timestamp()
+        self.assertEqual(missed_alarm_text(Alarm("a1", due, "", "alarm", "07:30")),
+                         "No pude sonar la alarma de las 07:30: el altavoz no estaba funcionando.")
+        self.assertEqual(missed_alarm_text(Alarm("t1", due, "pasta", "timer")),
+                         "No pude sonar el temporizador pasta de las 07:30: el altavoz no estaba funcionando.")
 
 
 if __name__ == "__main__":

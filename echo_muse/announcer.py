@@ -20,6 +20,15 @@ BEEPS_PER_STREAM = 5    # seconds of alarm per playback: one stream, no gaps or 
 PLAYBACK_MARGIN = 0.4   # the Echo's own buffering
 PACE_SECONDS = 0.1
 PACE_LEAD_SECONDS = 0.3  # how far ahead of the speaker the audio is sent
+# Past this, ringing would only confuse: the speaker says which one it missed instead.
+LATE_ALARM_SECONDS = 600
+
+
+def missed_alarm_text(alarm: Alarm) -> str:
+    clock = datetime.fromtimestamp(alarm.due).strftime("%H:%M")
+    what = "la alarma" if alarm.kind == "alarm" else "el temporizador"
+    label = f" {alarm.label}" if alarm.label else ""
+    return f"No pude sonar {what}{label} de las {clock}: el altavoz no estaba funcionando."
 
 
 @dataclass
@@ -88,6 +97,9 @@ class Announcer:
             try:
                 if item.chime:
                     await self._play(writer, closing_chime(), 24000)
+                elif item.alarm is not None and time.time() - item.alarm.due > LATE_ALARM_SECONDS:
+                    log.info("%s %s missed", item.alarm.kind, item.alarm.id)
+                    await self._announce(writer, missed_alarm_text(item.alarm))
                 elif item.alarm is not None:
                     await self._ring(writer, item)
                 else:

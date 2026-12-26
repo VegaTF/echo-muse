@@ -151,7 +151,9 @@ class Bridge:
         self._forced_wake = False  # the test hook's wake skips the gate
         self._wake_ignored_at = float("-inf")
         self.pre_roll = PreRoll()
-        self.health = Health(command_notifier(settings.notify_command))
+        self.health = Health(command_notifier(settings.notify_command), speak=self._say_alert)
+        self.heartbeat = settings.state_dir / "heartbeat"
+        self._note_time_off()
         self.pairing: asyncio.Task | None = None
         self.music = Music(EchoShell(settings.echo_adb))
         self.home = Home(AlexaAccount(settings.state_dir / "alexa-login.json"))
@@ -280,8 +282,27 @@ class Bridge:
     async def _watch_health(self) -> None:
         self.health.echo_down(time.monotonic())  # until the first connection
         while True:
+            self._beat()
             await asyncio.sleep(HEALTH_CHECK_SECONDS)
             await self.health.check(time.monotonic())
+
+    def _note_time_off(self) -> None:
+        """The heartbeat's age is how long the bridge did not run: a server that was off counts as an outage too."""
+        try:
+            last = float(self.heartbeat.read_text())
+        except (OSError, ValueError):
+            return
+        self.health.was_off(time.time() - last, time.monotonic())
+
+    def _beat(self) -> None:
+        try:
+            self.heartbeat.parent.mkdir(parents=True, exist_ok=True)
+            self.heartbeat.write_text(f"{time.time():.0f}")
+        except OSError as error:
+            log.debug("could not write the heartbeat: %s", error)
+
+    async def _say_alert(self, text: str) -> bool:
+        return await self.announcer.say(text) == "queued"
 
     async def _serve_echo(self) -> None:
         reader, writer = await asyncio.open_connection(self.settings.echo_host, self.settings.echo_port)
