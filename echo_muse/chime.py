@@ -21,15 +21,19 @@ def closing_chime(rate: int = MUSE_RATE) -> bytes:
     return samples.tobytes()
 
 
-def alarm_tone(rate: int = MUSE_RATE) -> bytes:
-    """Three bright beeps: a timer or alarm going off."""
+def alarm_tone(rate: int = MUSE_RATE, loudness: float = 1.0) -> bytes:
+    """An alarm clock: four quick square-ish beeps and a pause (about 1 s), as bedside clocks do."""
     samples = array("h")
-    beep, gap = int(rate * 0.12), int(rate * 0.08)
-    for _ in range(3):
+    beep, gap, pause = int(rate * 0.09), int(rate * 0.06), int(rate * 0.45)
+    amplitude = 32767 * 0.5 * max(0.1, min(1.0, loudness))
+    for _ in range(4):
         for index in range(beep):
-            envelope = min(1.0, index / 200, (beep - index) / 200)
-            samples.append(int(32767 * 0.35 * envelope * math.sin(2 * math.pi * 1320 * index / rate)))
+            envelope = min(1.0, index / 120, (beep - index) / 120)
+            # A sine with its third harmonic: the hard edge of a buzzer without its harshness.
+            phase = 2 * math.pi * 2000 * index / rate
+            samples.append(int(amplitude * envelope * (0.8 * math.sin(phase) + 0.2 * math.sin(3 * phase))))
         samples.extend([0] * gap)
+    samples.extend([0] * pause)
     return samples.tobytes()
 
 

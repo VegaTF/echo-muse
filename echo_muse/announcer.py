@@ -14,7 +14,8 @@ from .tts import PhraseCache, synthesize
 log = logging.getLogger(__name__)
 
 RING_SECONDS = 60       # a timer nobody stops goes quiet after this
-RING_PAUSE_SECONDS = 2.0
+RAMP_SECONDS = 30
+BEEPS_PER_STREAM = 5    # seconds of alarm per playback: one stream, no gaps or light flicker between beeps
 PLAYBACK_MARGIN = 0.4   # the Echo's own buffering
 PACE_SECONDS = 0.1
 PACE_LEAD_SECONDS = 0.3  # how far ahead of the speaker the audio is sent
@@ -59,8 +60,7 @@ class Announcer:
     async def watch_alarms(self) -> None:
         while True:
             for alarm in self.alarms.due(time.time()):
-                name = "la alarma" if alarm.kind == "alarm" else "el temporizador"
-                text = f"Suena {name}" + (f" de {alarm.label}" if alarm.label else "") + "."
+                text = alarm.label.capitalize() + "." if alarm.label else ""
                 log.info("%s %s due", alarm.kind, alarm.id)
                 await self.queue.put(Announcement(text, alarm))
             await asyncio.sleep(1)
@@ -107,18 +107,18 @@ class Announcer:
         await self._play(writer, pcm, rate)
 
     async def _ring(self, writer, item: Announcement) -> None:
-        spoken = await self.phrases.get(item.text)
+        spoken = await self.phrases.get(item.text) if item.text else None
         self.ringing = True
         self._stop_ring.clear()
-        deadline = time.monotonic() + RING_SECONDS
+        started = time.monotonic()
+        give_up = asyncio.get_running_loop().call_later(RING_SECONDS, self._stop_ring.set)
         try:
-            while time.monotonic() < deadline and not self._stop_ring.is_set():
-                await self._play(writer, alarm_tone(), 24000, self._stop_ring)
-                if spoken is not None and not self._stop_ring.is_set():
-                    await self._play(writer, *spoken, self._stop_ring)
-                try:
-                    await asyncio.wait_for(self._stop_ring.wait(), RING_PAUSE_SECONDS)
-                except asyncio.TimeoutError:
-                    pass
+            if spoken is not None:  # its name once, then only the alarm sound
+                await self._play(writer, *spoken, self._stop_ring)
+            while not self._stop_ring.is_set():
+                # Starts soft and grows over the first half minute, as a bedside clock does.
+                loudness = 0.35 + 0.65 * min(1.0, (time.monotonic() - started) / RAMP_SECONDS)
+                await self._play(writer, alarm_tone(24000, loudness) * BEEPS_PER_STREAM, 24000, self._stop_ring)
         finally:
+            give_up.cancel()
             self.ringing = False
