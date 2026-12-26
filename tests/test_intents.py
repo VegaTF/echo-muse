@@ -1,0 +1,26 @@
+import unittest
+
+from echo_muse.intents import Intent, classify
+
+
+class ClassifyTest(unittest.TestCase):
+    def test_stop_words(self):
+        for text in ("Para.", "¡Cállate!", "cancela", "Déjalo"):
+            self.assertIs(classify(text), Intent.STOP, text)
+
+    def test_goodbyes(self):
+        for text in ("Gracias.", "Vale, ya está", "Nada más", "Adiós"):
+            self.assertIs(classify(text), Intent.GOODBYE, text)
+
+    def test_conversation_mode(self):
+        self.assertIs(classify("Oye, vamos a hablar un rato de mis planes"), Intent.CONVERSATION)
+        self.assertIs(classify("Modo conversación"), Intent.CONVERSATION)
+
+    def test_ordinary_requests_and_long_speech_are_left_to_muse(self):
+        self.assertIs(classify("¿Qué tengo mañana en el calendario?"), Intent.NONE)
+        self.assertIs(classify("Para mañana necesito que me recuerdes llamar al banco"), Intent.NONE)
+        self.assertIs(classify(""), Intent.NONE)
+
+
+if __name__ == "__main__":
+    unittest.main()

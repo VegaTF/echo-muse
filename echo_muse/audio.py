@@ -53,3 +53,26 @@ class PlaybackClock:
 
     def reset(self) -> None:
         self._ends_at = 0.0
+
+
+def rms(pcm: bytes) -> float:
+    samples = array.array("h", pcm)
+    if not samples:
+        return 0.0
+    return (sum(sample * sample for sample in samples) / len(samples)) ** 0.5
+
+
+class VoiceActivity:
+    """Tells speech from the room's background by comparing each chunk with a learned noise floor."""
+
+    MIN_SPEECH_RMS = 600
+    FLOOR_FACTOR = 3.0
+
+    def __init__(self, floor: float = 200.0) -> None:
+        self.floor = floor
+
+    def learn_background(self, pcm: bytes) -> None:
+        self.floor = 0.98 * self.floor + 0.02 * rms(pcm)
+
+    def is_speech(self, pcm: bytes) -> bool:
+        return rms(pcm) >= max(self.MIN_SPEECH_RMS, self.floor * self.FLOOR_FACTOR)

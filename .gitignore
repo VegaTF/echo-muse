@@ -6,3 +6,10 @@ CLAUDE.md
 .claude/
 contexto/bocetos/
 contexto/referencias/
+training/.venv/
+training/data/
+training/openwakeword/
+training/piper-sample-generator/
+training/output/
+training/*.log
+recordings/

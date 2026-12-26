@@ -1,0 +1,43 @@
+"""Recognises the few things the user says to the speaker itself rather than to Muse."""
+import re
+import unicodedata
+from enum import Enum
+
+
+class Intent(Enum):
+    NONE = "none"
+    STOP = "stop"                  # cut Muse off and close
+    GOODBYE = "goodbye"            # the user is done: close after Muse's last words
+    CONVERSATION = "conversation"  # keep listening between turns until told otherwise
+
+
+# Only short utterances count: Muse's own speech leaking into the microphone is long.
+MAX_COMMAND_WORDS = 4
+
+STOP_PHRASES = {"para", "parate", "callate", "cancela", "cancelar", "dejalo", "basta", "silencio", "stop",
+                "vale para", "para ya", "oye para"}
+GOODBYE_PHRASES = {"gracias", "muchas gracias", "vale gracias", "ya esta", "nada mas", "eso es todo", "adios",
+                   "hasta luego", "nada", "ya", "listo", "perfecto gracias", "vale ya esta"}
+CONVERSATION_PHRASES = ("vamos a hablar", "modo conversacion", "hablemos", "quiero hablar contigo",
+                        "vamos a charlar", "charlemos")
+
+
+def normalise(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.lower())
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return " ".join(re.sub(r"[^a-z ]+", " ", text).split())
+
+
+def classify(text: str) -> Intent:
+    phrase = normalise(text)
+    if not phrase:
+        return Intent.NONE
+    if any(trigger in phrase for trigger in CONVERSATION_PHRASES):
+        return Intent.CONVERSATION
+    if len(phrase.split()) > MAX_COMMAND_WORDS:
+        return Intent.NONE
+    if phrase in STOP_PHRASES:
+        return Intent.STOP
+    if phrase in GOODBYE_PHRASES:
+        return Intent.GOODBYE
+    return Intent.NONE

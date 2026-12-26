@@ -1,7 +1,7 @@
 import array
 import unittest
 
-from echo_muse.audio import Upsampler16To24, split_frames
+from echo_muse.audio import Upsampler16To24, VoiceActivity, split_frames
 from echo_muse.wyoming import encode_event
 
 
@@ -34,3 +34,21 @@ class WyomingTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VoiceActivityTest(unittest.TestCase):
+    def tone(self, amplitude):
+        return array.array("h", [amplitude, -amplitude] * 160).tobytes()
+
+    def test_quiet_room_is_not_speech(self):
+        self.assertFalse(VoiceActivity().is_speech(self.tone(150)))
+
+    def test_loud_voice_is_speech(self):
+        self.assertTrue(VoiceActivity().is_speech(self.tone(3000)))
+
+    def test_noisy_room_raises_the_threshold(self):
+        activity = VoiceActivity()
+        for _ in range(500):
+            activity.learn_background(self.tone(900))
+        self.assertFalse(activity.is_speech(self.tone(1500)))
+        self.assertTrue(activity.is_speech(self.tone(4000)))

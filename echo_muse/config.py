@@ -13,6 +13,7 @@ class Settings:
     wake_sensitivity: str
     wake_library: Path
     follow_up_seconds: float
+    conversation_seconds: float
     max_call_seconds: float
 
 
@@ -30,5 +31,6 @@ def load_settings() -> Settings:
         wake_library=Path(os.environ.get(
             "WAKE_LIBRARY", PROJECT_ROOT / "build" / "wakeword" / "libmuse_wakeword.so")),
         follow_up_seconds=float(os.environ.get("FOLLOW_UP_SECONDS", "5")),
+        conversation_seconds=float(os.environ.get("CONVERSATION_SECONDS", "15")),
         max_call_seconds=float(os.environ.get("MAX_CALL_SECONDS", "180")),
     )
