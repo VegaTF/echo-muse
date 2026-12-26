@@ -16,6 +16,9 @@ Sin servicios en la nube propios ni costes de API.
 > soldar, anula la garantía y puede inutilizarlo si algo sale mal. La domótica usa la API interna de la app de Alexa,
 > que Amazon puede cambiar sin avisar. Úsalo bajo tu responsabilidad.
 
+> **¿Quieres montarlo?** La [guía de montaje de principio a fin](docs/guia.md) va paso a paso: abrir y soldar el
+> Echo, preparar el servidor, emparejar Muse e instalar el puente, con cómo comprobar cada paso.
+
 > De momento solo en **español**. Otro idioma necesita un modelo de Vosk y las frases de `echo_muse/intents.py`;
 > las contribuciones son bienvenidas.
 
@@ -61,17 +64,22 @@ Además:
 - Un **Echo Dot de 4.ª generación**. Otros Echo que admita echo-dot-assist deberían funcionar, salvo los botones.
 - Lo que pida echo-dot-assist para desbloquearlo: soldador, un cable USB y un PC
   ([su guía](https://github.com/Gamer92000/echo-dot-assist/blob/main/docs/wiki/Install-and-setup.md)).
-- Un **equipo Linux siempre encendido** en la misma red: un servidor de casa, un mini PC o similar. Probado en
-  Ubuntu 26.04 x86_64; el puente usa unos 180 MB de RAM y un 3 % de CPU. En una Raspberry Pi no está probado.
+- Un **PC con Linux** (no máquina virtual) para desbloquear el Echo, una sola vez.
+- Un **equipo Linux siempre encendido** en la misma red, con Bluetooth LE para emparejarlo con Muse: un servidor de
+  casa, un mini PC o similar (puede ser el mismo PC). Probado en Ubuntu 26.04 x86_64; el puente usa unos 180 MB de
+  RAM y un 3 % de CPU. En una Raspberry Pi no está probado.
 
 **Cuentas**
 
-- **Muse**, con el Gadget SDK instalado y emparejado en ese equipo (en `/opt/musegadget`).
+- **Muse**, con un token del Gadget SDK propio: sus [condiciones](https://gadgets.muse.ai/sdk-terms) lo limitan a uso
+  personal y no comercial, y el token no se comparte.
 - **Amazon**, solo para la domótica, con la verificación en dos pasos por app de autenticación.
 
 **Software en el equipo**: `adb`, `curl`, `git` y [`uv`](https://docs.astral.sh/uv/) o `pip`.
 
 ## Instalación
+
+Resumen para quien ya tiene el Echo desbloqueado; desde cero, la [guía de montaje](docs/guia.md).
 
 1. **Prepara el Echo**: instala echo-dot-assist y ajústalo como cuenta [docs/echo.md](docs/echo.md).
 2. **Instala el Muse Gadget SDK** en el equipo, emparéjalo con tu cuenta y compila su palabra de activación:
