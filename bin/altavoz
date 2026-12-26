@@ -6,6 +6,8 @@
   altavoz alarma 07:30 [nombre] [--repetir laborables]
                                       the next time the clock shows it; --repetir: diario, laborables,
                                       fin de semana, or days such as "lunes,miércoles" or "l,x,v"
+  altavoz recordatorio <07:30|10m> <texto> [--repetir laborables]
+                                      a chime and the text said twice; no alarm sound
   altavoz saltar <id|nombre>          skip only the next ringing of an alarm
   altavoz posponer [minutos]          ring the alarm that just rang again (9 minutes by default)
   altavoz lista                       timers and alarms pending
@@ -17,10 +19,15 @@
   altavoz casa brillo <nombre> <0-100>
   altavoz casa temperatura <nombre> <16-30>
   altavoz casa modo <nombre> frío|calor|automático|eco
+  altavoz aviso <texto>               keep it for the next call; meanwhile the ring breathes amber
+  altavoz anillo                      approve this server on the Echo once (asks for its action button)
   altavoz casa color <nombre> rojo|azul|...|blanco|blanco cálido|blanco frío
   altavoz casa hacer <nombre> <operación>  any other operation `casa lista` shows (lock, unlock...)
   altavoz casa rutinas                the routines saved in the Alexa app
   altavoz casa rutina <nombre>        run one (its smart home steps)
+  altavoz casa ... --a 07:30 [--repetir laborables] | --en 1h
+                                      any of these later: `casa apaga aire --en 1h`; it runs through Alexa's
+                                      cloud, without the speaker; `lista` shows it and `cancelar <id>` drops it
 """
 import json
 import socket
@@ -47,6 +54,14 @@ def request(payload: dict) -> int:
     return 0
 
 
+def take(rest: list[str], flag: str) -> tuple[str, list[str]]:
+    """The word after --flag (and the flag) out of the arguments: ("", rest) when it is not there."""
+    if flag not in rest:
+        return "", rest
+    at = rest.index(flag)
+    return " ".join(rest[at + 1:at + 2]), rest[:at] + rest[at + 2:]
+
+
 def main(args: list[str]) -> int:
     if not args or args[0] in ("-h", "--help", "ayuda"):
         print(__doc__.strip())
@@ -55,13 +70,17 @@ def main(args: list[str]) -> int:
     if command == "decir" and rest:
         urgent = "--urgente" in rest
         return request({"command": "say", "text": " ".join(a for a in rest if a != "--urgente"), "urgent": urgent})
+    if command == "aviso" and rest:
+        return request({"command": "notice", "text": " ".join(rest)})
+    if command == "anillo":
+        return request({"command": "ring"})
     if command == "temporizador" and rest:
         return request({"command": "timer", "duration": rest[0], "label": " ".join(rest[1:])})
+    if command == "recordatorio" and len(rest) >= 2:
+        repeat, rest = take(rest, "--repetir")
+        return request({"command": "reminder", "when": rest[0], "text": " ".join(rest[1:]), "repeat": repeat})
     if command == "alarma" and rest:
-        repeat = ""
-        if "--repetir" in rest:
-            at = rest.index("--repetir")
-            repeat, rest = " ".join(rest[at + 1:at + 2]), rest[:at] + rest[at + 2:]
+        repeat, rest = take(rest, "--repetir")
         return request({"command": "alarm", "time": rest[0], "label": " ".join(rest[1:]), "repeat": repeat})
     if command == "saltar" and rest:
         return request({"command": "skip", "which": " ".join(rest)})
@@ -71,19 +90,23 @@ def main(args: list[str]) -> int:
         except ValueError:
             pass
     if command == "casa" and rest:
+        at, rest = take(rest, "--a")
+        delay, rest = take(rest, "--en")
+        repeat, rest = take(rest, "--repetir")
+        when = {"when": at or delay, "repeat": repeat} if at or delay else {}
         action = {"lista": "list", "enciende": "on", "apaga": "off", "brillo": "brightness",
                   "temperatura": "temperature", "modo": "mode", "color": "color",
                   "rutinas": "routines", "rutina": "routine", "hacer": "operate"}.get(rest[0])
         if action in ("brightness", "temperature") and len(rest) >= 3 and rest[-1].isdigit():
-            return request({"command": "home", "action": action, "name": " ".join(rest[1:-1]), "value": int(rest[-1])})
+            return request({**when, "command": "home", "action": action, "name": " ".join(rest[1:-1]), "value": int(rest[-1])})
         if action in ("mode", "operate") and len(rest) >= 3:
-            return request({"command": "home", "action": action, "name": " ".join(rest[1:-1]), "value": rest[-1]})
+            return request({**when, "command": "home", "action": action, "name": " ".join(rest[1:-1]), "value": rest[-1]})
         if action == "color" and len(rest) >= 3:
             size = 2 if len(rest) >= 4 and rest[-2].lower() == "blanco" else 1  # "blanco cálido" is two words
-            return request({"command": "home", "action": action, "name": " ".join(rest[1:-size]),
+            return request({**when, "command": "home", "action": action, "name": " ".join(rest[1:-size]),
                             "value": " ".join(rest[-size:])})
         if action:
-            return request({"command": "home", "action": action, "name": " ".join(rest[1:])})
+            return request({**when, "command": "home", "action": action, "name": " ".join(rest[1:])})
     if command == "bluetooth":
         return request({"command": "pair"})
     if command == "lista":

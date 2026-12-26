@@ -3,7 +3,7 @@ import json
 import re
 import secrets
 import unicodedata
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -74,9 +74,10 @@ class Alarm:
     id: str
     due: float    # epoch seconds
     label: str
-    kind: str     # "timer" or "alarm"
+    kind: str     # "timer", "alarm", "reminder" (said, no ringing) or "action" (a smart home request, silent)
     clock: str = ""  # repeating alarms: the time of day...
     days: str = ""   # ...and the weekdays, Monday 0; empty for a one-off
+    action: dict | None = None  # kind "action": the control request it runs
 
 
 class Alarms:
@@ -88,8 +89,9 @@ class Alarms:
         except (OSError, ValueError, TypeError):
             pass
 
-    def add(self, due: float, label: str, kind: str, clock: str = "", days: str = "") -> Alarm:
-        alarm = Alarm(secrets.token_hex(3), due, label.strip(), kind, clock, days)
+    def add(self, due: float, label: str, kind: str, clock: str = "", days: str = "",
+            action: dict | None = None) -> Alarm:
+        alarm = Alarm(secrets.token_hex(3), due, label.strip(), kind, clock, days, action)
         self._items.append(alarm)
         self._save()
         return alarm
@@ -105,7 +107,7 @@ class Alarms:
                 if alarm.days:  # a repeating alarm comes back on its next day
                     after = datetime.fromtimestamp(max(now, alarm.due))
                     following = next_on_days(alarm.clock, alarm.days, after).timestamp()
-                    self._items.append(Alarm(alarm.id, following, alarm.label, alarm.kind, alarm.clock, alarm.days))
+                    self._items.append(replace(alarm, due=following))
             self._save()
         return ready
 

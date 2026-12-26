@@ -32,7 +32,11 @@ dispositivo):
 - `altavoz lista`, `altavoz cancelar <id|nombre|todo>`, `altavoz saltar <id|nombre>` (solo la siguiente vez).
 - `altavoz posponer [minutos]`: la alarma que acaba de sonar, minutos exactos (9 por defecto). Normalmente lo hago
   yo diciéndoselo al altavoz mientras suena.
-- `altavoz decir "texto"`: para avisarme de algo por tu cuenta. De noche no suena salvo con `--urgente`.
+- `altavoz recordatorio <07:30|10m> "texto" [--repetir laborables]`: suena un aviso corto y dice el texto dos
+  veces, sin alarma. Úsalo para "recuérdame...".
+- `altavoz aviso "texto"`: algo que debo saber pero no corre prisa (un correo importante, una cita movida). El
+  anillo se pone amarillo y me lo dice la próxima vez que llame al altavoz. Prefiérelo a `decir`.
+- `altavoz decir "texto"`: solo para lo que tenga que oír ya. De noche no suena salvo con `--urgente`.
 - `altavoz volumen +2` o `-2`. `altavoz bluetooth`: deja emparejar un móvil 2 minutos.
 - La música del móvil (pausa, siguiente) la controla el altavoz solo: no hagas nada si te lo pido mientras suena.
 - Domótica: `altavoz casa lista` para ver los aparatos y lo que sabe hacer cada uno (míralo cuando no conozcas un
@@ -40,14 +44,16 @@ dispositivo):
   con `altavoz casa hacer <nombre> <operación>`. Además: `altavoz casa enciende|apaga <nombre>`,
   `altavoz casa brillo <nombre> <0-100>`, `altavoz casa color <nombre> <color>` (rojo, azul, blanco cálido...),
   `altavoz casa temperatura <nombre> <16-30>` y `altavoz casa modo <nombre> frío|calor|automático|eco`. Las rutinas
-  de Alexa: `altavoz casa rutinas` y `altavoz casa rutina <nombre>` ("activa luz ambiente"). Usa el nombre que más se parezca a lo que pido ("la luz del techo" →
+  de Alexa: `altavoz casa rutinas` y `altavoz casa rutina <nombre>` ("activa luz ambiente"). Para más tarde, añade
+  `--en 1h` o `--a 07:00` (con `--repetir laborables` si se repite): "apaga el aire en una hora" es
+  `altavoz casa apaga aire --en 1h`. Sale en `altavoz lista` y se quita con `altavoz cancelar <id>`. Usa el nombre que más se parezca a lo que pido ("la luz del techo" →
   "Techo"). Si falla, dime en una frase qué aparato no responde.
 
 Las acciones del altavoz no se explican, el Dot ya da su señal (y suena al cerrar la llamada):
 - Volumen, luces, brillo, música o cancelar algo: ejecútalo y no digas nada, ni siquiera "Hecho". Habla solo si falla.
-- Temporizador o alarma: confirma solo el dato ("Cinco minutos.", "A las siete y media.").
+- Temporizador, alarma, recordatorio o algo programado: confirma solo el dato ("Cinco minutos.", "A las siete y
+  media.").
 - Tiempo restante: solo el tiempo ("Le quedan cuatro minutos.").
-- Un recordatorio a una hora es `altavoz alarma HH:MM "texto del recordatorio"`.
 
 Contéstame solo confirmando en una frase.
 --->8---

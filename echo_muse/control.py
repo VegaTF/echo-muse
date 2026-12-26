@@ -29,6 +29,62 @@ def repeats(days: str) -> str:
     return f", repeats {''.join(DAY_LETTERS[int(day)] for day in days)}" if days else ""
 
 
+async def run_home(home, request: dict):
+    """One smart home request; also what a scheduled action runs when its time comes."""
+    action, name = str(request.get("action", "")), str(request.get("name", "")).strip()
+    try:
+        if action == "list":
+            return await home.names()
+        if action == "operate" and name:
+            return await home.operate(name, str(request.get("value", "")))
+        if action == "routines":
+            return await home.routine_names()
+        if action == "routine" and name:
+            return await home.routine(name)
+        if action in ("on", "off") and name:
+            return await home.power(name, action == "on")
+        if action == "brightness" and name:
+            return await home.brightness(name, int(request.get("value", -1)))
+        if action == "temperature" and name:
+            return await home.temperature(name, int(request.get("value", -1)))
+        if action == "mode" and name:
+            return await home.mode(name, str(request.get("value", "")))
+        if action == "color" and name:
+            return await home.color(name, str(request.get("value", "")))
+    except HomeError as error:
+        raise ValueError(str(error)) from None
+    raise ValueError("casa: lista | enciende|apaga <nombre> | brillo <nombre> <0-100> | "
+                     "temperatura <nombre> <grados> | modo <nombre> <modo> | color <nombre> <color> | "
+                     "rutinas | rutina <nombre> | hacer <nombre> <operación>")
+
+
+SCHEDULABLE = {"on", "off", "brightness", "temperature", "mode", "color", "routine", "operate"}
+ACTION_WORDS = {"on": "encender", "off": "apagar", "brightness": "poner el brillo de", "temperature":
+                "poner la temperatura de", "mode": "poner el modo de", "color": "poner el color de",
+                "routine": "lanzar la rutina", "operate": "hacer"}
+
+
+def describe_action(action: dict) -> str:
+    """How a scheduled action is named in a list and in a spoken notice: "apagar aire", "poner el brillo de luz a 30"."""
+    words = f"{ACTION_WORDS.get(action.get('action'), action.get('action'))} {action.get('name', '')}".strip()
+    value = action.get("value")
+    if value in (None, ""):
+        return words
+    return f"{words} {value}" if action.get("action") == "operate" else f"{words} a {value}"
+
+
+def when(text: str, repeat: str = "") -> tuple[float, str, str]:
+    """A clock time (07:30, with an optional repetition) or a delay (10m, 1h30m): (due epoch, clock, days)."""
+    text, repeat = text.strip(), repeat.strip()
+    if ":" not in text:
+        if repeat:
+            raise ValueError("only a clock time repeats (--a 07:30 --repetir laborables)")
+        return time.time() + parse_duration(text), "", ""
+    days = parse_days(repeat) if repeat else ""
+    moment = next_on_days(text, days, datetime.now()) if days else parse_clock(text, datetime.now())
+    return moment.timestamp(), (f"{moment:%H:%M}" if days else ""), days
+
+
 class Control:
     def __init__(self, bridge) -> None:
         self.bridge = bridge
@@ -41,17 +97,36 @@ class Control:
             if not text:
                 raise ValueError("nothing to say")
             return {"result": await announcer.say(text, bool(request.get("urgent")))}
+        if command == "notice":
+            text = str(request.get("text", "")).strip()[:MAX_TEXT]
+            if not text:
+                raise ValueError("nothing to keep")
+            self.bridge.add_notice(text)
+            return {"result": "kept: the ring shows it and it is said at the next call"}
+        if command == "ring":
+            answer = await self.bridge.ring.web.login()
+            self.bridge.ring.forget()
+            self.bridge._update_ring()
+            return {"result": {"approved": "the ring is ready",
+                               "waiting": "press the Echo's action button (the dot) now, then run this again"}
+                    .get(answer, f"the Echo said {answer}")}
         if command == "timer":
             seconds = parse_duration(str(request.get("duration", "")))
             alarm = announcer.alarms.add(time.time() + seconds, str(request.get("label", "")), "timer")
             return {"result": f"timer {alarm.id} in {describe(seconds)}"}
         if command == "alarm":
-            clock, repeat = str(request.get("time", "")), str(request.get("repeat", "")).strip()
-            days = parse_days(repeat) if repeat else ""
-            when = next_on_days(clock, days, datetime.now()) if days else parse_clock(clock, datetime.now())
-            alarm = announcer.alarms.add(when.timestamp(), str(request.get("label", "")), "alarm",
-                                         clock=f"{when:%H:%M}" if days else "", days=days)
-            return {"result": f"alarm {alarm.id} at {when:%H:%M} on {when:%d/%m}" + repeats(days)}
+            clock = str(request.get("time", "")).strip()
+            clock = f"{clock}:00" if clock.isdigit() else clock  # "alarma 7" is seven o'clock
+            due, every, days = when(clock, str(request.get("repeat", "")))
+            alarm = announcer.alarms.add(due, str(request.get("label", "")), "alarm", every, days)
+            return {"result": f"alarm {alarm.id} at {datetime.fromtimestamp(due):%H:%M on %d/%m}" + repeats(days)}
+        if command == "reminder":
+            text = str(request.get("text", "")).strip()[:MAX_TEXT]
+            if not text:
+                raise ValueError("a reminder needs its text")
+            due, clock, days = when(str(request.get("when", "")), str(request.get("repeat", "")))
+            alarm = announcer.alarms.add(due, text, "reminder", clock, days)
+            return {"result": f"reminder {alarm.id} at {datetime.fromtimestamp(due):%H:%M on %d/%m}" + repeats(days)}
         if command == "skip":
             skipped = announcer.alarms.skip(str(request.get("which", "")))
             return {"result": f"{skipped} skipped once"}
@@ -74,8 +149,20 @@ class Control:
             steps = int(request.get("steps", 0))
             await self.bridge.change_volume(steps)
             return {"result": f"volume {steps:+d} steps"}
+        if command == "home" and request.get("when"):
+            action = {key: request[key] for key in ("action", "name", "value") if key in request}
+            if action.get("action") not in SCHEDULABLE or not action.get("name"):
+                raise ValueError("a scheduled one: enciende, apaga, brillo, temperatura, modo, color, rutina or hacer")
+            due, clock, days = when(str(request["when"]), str(request.get("repeat", "")))
+            try:
+                await self.bridge.home.check(action["name"], routine=action["action"] == "routine")
+            except HomeError as error:
+                raise ValueError(str(error)) from None
+            alarm = announcer.alarms.add(due, describe_action(action), "action", clock, days, action)
+            return {"result": f"{alarm.label}: {alarm.id} at {datetime.fromtimestamp(due):%H:%M on %d/%m}"
+                              + repeats(days)}
         if command == "home":
-            return {"result": await self._home(request)}
+            return {"result": await run_home(self.bridge.home, request)}
         if command == "pair":
             return {"result": self.bridge.start_pairing()}
         if command == "status":
@@ -84,33 +171,6 @@ class Control:
             return {"result": "busy" if busy else "idle"}
         raise ValueError(f"unknown command {command!r}")
 
-    async def _home(self, request: dict):
-        home, action = self.bridge.home, str(request.get("action", ""))
-        name = str(request.get("name", "")).strip()
-        try:
-            if action == "list":
-                return await home.names()
-            if action == "operate" and name:
-                return await home.operate(name, str(request.get("value", "")))
-            if action == "routines":
-                return await home.routine_names()
-            if action == "routine" and name:
-                return await home.routine(name)
-            if action in ("on", "off") and name:
-                return await home.power(name, action == "on")
-            if action == "brightness" and name:
-                return await home.brightness(name, int(request.get("value", -1)))
-            if action == "temperature" and name:
-                return await home.temperature(name, int(request.get("value", -1)))
-            if action == "mode" and name:
-                return await home.mode(name, str(request.get("value", "")))
-            if action == "color" and name:
-                return await home.color(name, str(request.get("value", "")))
-        except HomeError as error:
-            raise ValueError(str(error)) from None
-        raise ValueError("casa: lista | enciende|apaga <nombre> | brillo <nombre> <0-100> | "
-                         "temperatura <nombre> <grados> | modo <nombre> <modo> | color <nombre> <color> | "
-                         "rutinas | rutina <nombre> | hacer <nombre> <operación>")
 
     async def serve(self) -> None:
         socket_path = self.bridge.settings.control_socket

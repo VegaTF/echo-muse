@@ -24,11 +24,27 @@ PACE_LEAD_SECONDS = 0.3  # how far ahead of the speaker the audio is sent
 LATE_ALARM_SECONDS = 600
 
 
+REMINDER_PAUSE_SECONDS = 1.5
+
+
 def missed_alarm_text(alarm: Alarm) -> str:
     clock = datetime.fromtimestamp(alarm.due).strftime("%H:%M")
+    if alarm.kind == "reminder":
+        return f"Recordatorio de las {clock}: {alarm.label}"
+    if alarm.kind == "action":
+        return f"No pude {alarm.label} a las {clock}: el sistema no estaba funcionando."
     what = "la alarma" if alarm.kind == "alarm" else "el temporizador"
     label = f" {alarm.label}" if alarm.label else ""
     return f"No pude sonar {what}{label} de las {clock}: el altavoz no estaba funcionando."
+
+
+def failed_action_text(alarm: Alarm, error: Exception) -> str:
+    clock = datetime.fromtimestamp(alarm.due).strftime("%H:%M")
+    return f"No pude {alarm.label} a las {clock}: {str(error).rstrip('.')}."
+
+
+def reminder_text(alarm: Alarm) -> str:
+    return f"Recordatorio: {alarm.label.rstrip('.')}."
 
 
 @dataclass
@@ -50,6 +66,7 @@ class Announcer:
         self._stop_ring = asyncio.Event()
         self.last_rung: Alarm | None = None
         self._last_rung_at = float("-inf")
+        self._acting: set[asyncio.Task] = set()
 
     # --- requests --------------------------------------------------------------------------------
 
@@ -85,10 +102,27 @@ class Announcer:
     async def watch_alarms(self) -> None:
         while True:
             for alarm in self.alarms.due(time.time()):
-                text = alarm.label.capitalize() + "." if alarm.label else ""
                 log.info("%s %s due", alarm.kind, alarm.id)
+                if alarm.kind == "action":  # through Alexa's cloud: it needs no speaker, so it never waits for one
+                    task = asyncio.create_task(self._act(alarm))
+                    self._acting.add(task)  # held, or the loop may drop it half done
+                    task.add_done_callback(self._acting.discard)
+                    continue
+                text = alarm.label.capitalize() + "." if alarm.label else ""
                 await self.queue.put(Announcement(text, alarm))
             await asyncio.sleep(1)
+
+    async def _act(self, alarm: Alarm) -> None:
+        if time.time() - alarm.due > LATE_ALARM_SECONDS:  # done hours late it could do harm: say it was not done
+            self.bridge.add_notice(missed_alarm_text(alarm))
+            return
+        from .control import run_home
+        try:
+            result = await run_home(self.bridge.home, alarm.action or {})
+            log.info("scheduled %s done: %s", alarm.label, result)
+        except Exception as error:
+            log.warning("scheduled %s failed: %s", alarm.label, error)
+            self.bridge.add_notice(failed_action_text(alarm, error))
 
     async def run(self) -> None:
         while True:
@@ -100,6 +134,8 @@ class Announcer:
                 elif item.alarm is not None and time.time() - item.alarm.due > LATE_ALARM_SECONDS:
                     log.info("%s %s missed", item.alarm.kind, item.alarm.id)
                     self.bridge.add_notice(missed_alarm_text(item.alarm))  # told on the next call, not out of the blue
+                elif item.alarm is not None and item.alarm.kind == "reminder":
+                    await self._remind(writer, item.alarm)
                 elif item.alarm is not None:
                     await self._ring(writer, item)
                 else:
@@ -135,6 +171,18 @@ class Announcer:
         log.info("announcing %d characters", len(text))
         await self._play(writer, attention_chime(), 24000)
         await self._play(writer, pcm, rate)
+
+    async def _remind(self, writer, alarm: Alarm) -> None:
+        """A chime and the reminder said twice, as a stock Echo does: nothing to stop, nothing ringing."""
+        spoken = await self.phrases.get(reminder_text(alarm))
+        if spoken is None:
+            self.bridge.add_notice(missed_alarm_text(alarm))  # no voice right now: at the next call, not lost
+            return
+        log.info("reminder %s said", alarm.id)
+        await self._play(writer, attention_chime(), 24000)
+        await self._play(writer, *spoken)
+        await asyncio.sleep(REMINDER_PAUSE_SECONDS)
+        await self._play(writer, *spoken)
 
     async def _ring(self, writer, item: Announcement) -> None:
         spoken = await self.phrases.get(item.text) if item.text else None

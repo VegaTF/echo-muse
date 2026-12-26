@@ -125,6 +125,15 @@ class Home:
         await self._set(requests)
         return f"{found[0]['name']} en {color.strip().lower()}"
 
+    async def check(self, name: str, routine: bool = False) -> None:
+        """That a device (or routine) by that name exists now: a scheduled action finds out when it is set."""
+        if routine:
+            routines = await self.alexa.routines()
+            if not any(plain(title) == plain(name) for title in routines):
+                raise HomeError(f"no hay ninguna rutina llamada {name!r}; hay: {', '.join(routines) or 'ninguna'}")
+        else:
+            await self._find(name)
+
     async def routine_names(self) -> list[str]:
         return list(await self.alexa.routines())
 
