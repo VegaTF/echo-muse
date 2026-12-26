@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """altavoz: the Echo Dot in this house, for Muse and its owner.
 
+  With more than one Echo, Muse's commands reach the Echo it answers on; anyone else adds --echo <name> first.
+
   altavoz decir "texto" [--urgente]   say it now (skipped at night and with nobody home unless --urgente)
   altavoz temporizador 10m [nombre]   durations: 90s, 10m, 1h30m; a bare number is minutes
   altavoz alarma 07:30 [nombre] [--repetir laborables]
@@ -30,17 +32,27 @@
                                       cloud, without the speaker; `lista` shows it and `cancelar <id>` drops it
 """
 import json
+import os
 import socket
 import sys
 
-SOCKET = "/run/echo-muse/control.sock"
+
+
+def socket_path() -> str:
+    """The speaker of whoever runs it: Muse's account `muse-salon` talks to the Echo `salon` (install.sh --echo)."""
+    user = os.environ.get("USER", "")
+    if os.environ.get("ALTAVOZ_SOCKET"):
+        return os.environ["ALTAVOZ_SOCKET"]
+    if user.startswith("muse-"):
+        return f"/run/echo-muse/{user[len('muse-'):]}.sock"
+    return "/run/echo-muse/control.sock"
 
 
 def request(payload: dict) -> int:
     try:
         with socket.socket(socket.AF_UNIX) as connection:
             connection.settimeout(20)
-            connection.connect(SOCKET)
+            connection.connect(socket_path())
             connection.sendall((json.dumps(payload) + "\n").encode())
             answer = json.loads(connection.makefile().readline())
     except OSError as error:
@@ -66,6 +78,9 @@ def main(args: list[str]) -> int:
     if not args or args[0] in ("-h", "--help", "ayuda"):
         print(__doc__.strip())
         return 0
+    if args[0] == "--echo" and len(args) >= 3:  # another Echo than one's own: altavoz --echo salon lista
+        os.environ["ALTAVOZ_SOCKET"] = f"/run/echo-muse/{args[1]}.sock"
+        args = args[2:]
     command, rest = args[0], args[1:]
     if command == "decir" and rest:
         urgent = "--urgente" in rest

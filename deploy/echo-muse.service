@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 RuntimeDirectory=echo-muse
+RuntimeDirectoryPreserve=yes
 # Root: the Muse pairing credentials in /var/lib/musegadget are readable only by root. So it is fenced in instead:
 # it writes only its own state, the SDK's state and the wake word recordings, and can gain nothing more.
 ExecStart=@PYTHON@ @ROOT@/run.py

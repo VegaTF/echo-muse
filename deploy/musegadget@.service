@@ -1,0 +1,21 @@
+[Unit]
+# The Muse SDK for a second Echo: a gadget of its own, paired on its own, whose commands run as muse-NAME.
+Description=Muse Home Link (%i)
+Wants=network-online.target
+After=network-online.target bluetooth.target
+
+[Service]
+Environment=PYTHONUNBUFFERED=1
+Environment=MUSEGADGET_RUN_AS=muse-%i MUSEGADGET_STATE_DIR=/var/lib/musegadget-%i
+Environment=MUSEGADGET_SOCKET=/run/musegadget-%i/musegadget.sock
+ExecStart=@VENV@/bin/musegadget run
+RuntimeDirectory=musegadget-%i
+RuntimeDirectoryMode=0755
+StateDirectory=musegadget-%i
+StateDirectoryMode=0700
+Restart=always
+RestartSec=5
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=multi-user.target

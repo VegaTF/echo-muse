@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Installs the bridge as a service on this host. Safe to run again after an update.
-#   sudo ./install.sh
+#   sudo ./install.sh              the first Echo
+#   sudo ./install.sh --echo salon another one, after the first (docs/varios-echos.md)
 set -euo pipefail
+
+if [ "${1:-}" = --echo ]; then
+    exec "$(dirname "$0")/deploy/add-echo.sh" "${2:-}"
+fi
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
 VENV=${MUSEGADGET_VENV:-/opt/musegadget/venv}

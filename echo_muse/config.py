@@ -20,6 +20,7 @@ class Settings:
     state_dir: Path = Path("/var/lib/echo-muse")
     echo_adb: str = ""
     control_socket: Path = Path("/run/echo-muse/control.sock")
+    alexa_login: Path | None = None  # one Amazon login for every Echo; STATE_DIR/alexa-login.json when unset
     save_false_wakes: bool = False
     notify_command: str = ""
     wake_model: Path | None = None  # an openWakeWord model in place of the SDK's "Hey Muse"
@@ -51,6 +52,8 @@ def load_settings() -> Settings:
         quiet_hours=os.environ.get("QUIET_HOURS", "23:00-08:00"),
         presence_hosts=tuple(host for host in os.environ.get("PRESENCE_HOSTS", "").split(",") if host.strip()),
         state_dir=Path(os.environ.get("STATE_DIR", "/var/lib/echo-muse")),
+        control_socket=Path(os.environ.get("CONTROL_SOCKET", "/run/echo-muse/control.sock")),
+        alexa_login=_optional_path("ALEXA_LOGIN"),
         echo_adb=os.environ.get("ECHO_ADB") or f"{echo_host}:5555",
         notify_command=os.environ.get("NOTIFY_COMMAND", ""),
         save_false_wakes=os.environ.get("SAVE_FALSE_WAKES", "0").lower() in ("1", "true", "yes"),

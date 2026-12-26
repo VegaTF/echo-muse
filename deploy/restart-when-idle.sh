@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 # Restarts the bridge only between turns, so a deploy never cuts a conversation or a ringing timer.
+#   restart-when-idle.sh [NAME]   the first Echo's bridge, or the one install.sh --echo NAME added
 set -euo pipefail
+NAME=${1:-}
+SOCKET=/run/echo-muse/${NAME:-control}.sock
+UNIT=echo-muse${NAME:+@$NAME}
 for _ in $(seq 1 600); do
-    status=$(python3 - <<'PY'
-import json, socket
+    status=$(SOCKET=$SOCKET python3 - <<'PY'
+import json, os, socket
 try:
     with socket.socket(socket.AF_UNIX) as s:
-        s.settimeout(3); s.connect("/run/echo-muse/control.sock")
+        s.settimeout(3); s.connect(os.environ["SOCKET"])
         s.sendall(b'{"command": "status"}\n'); print(json.loads(s.makefile().readline()).get("result", "idle"))
 except OSError:
     print("idle")
 PY
 )
     if [ "$status" = "idle" ]; then
-        systemctl restart echo-muse
+        systemctl restart "$UNIT"
         echo "restarted"
         exit 0
     fi

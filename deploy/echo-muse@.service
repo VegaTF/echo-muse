@@ -1,0 +1,39 @@
+[Unit]
+Description=Echo Dot to Muse voice bridge (%i)
+After=network-online.target musegadget@%i.service
+Wants=network-online.target
+
+[Service]
+RuntimeDirectory=echo-muse
+RuntimeDirectoryPreserve=yes
+# Root: the Muse pairing credentials in /var/lib/musegadget are readable only by root. So it is fenced in instead:
+# it writes only its own state, the SDK's state and the wake word recordings, and can gain nothing more.
+ExecStart=@PYTHON@ @ROOT@/run.py
+EnvironmentFile=/etc/echo-muse/%i.conf
+# Its own state, socket and Muse pairing; the Amazon login is the first Echo's, shared
+Environment=STATE_DIR=/var/lib/echo-muse/%i CONTROL_SOCKET=/run/echo-muse/%i.sock CONTROL_GROUP=muse-%i
+Environment=MUSEGADGET_STATE_DIR=/var/lib/musegadget-%i ALEXA_LOGIN=/var/lib/echo-muse/alexa-login.json
+Restart=always
+RestartSec=3
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/echo-muse /var/lib/musegadget-%i -@ROOT@/recordings
+StateDirectory=echo-muse
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER
+
+[Install]
+WantedBy=multi-user.target

@@ -46,12 +46,6 @@ LINK_QUIET_SECONDS = 8
 PING_TIMEOUT_SECONDS = 5
 # Muse's own inactivity limit only as a backstop: the follow-up window ends calls sooner.
 CALL_IDLE_BACKSTOP_SECONDS = 30
-# While this file exists, idle speech is saved as WAV clips: real recordings to train the wake word with.
-RECORDING_FLAG = Path("/run/echo-muse/record")
-# Creating this file acts as a wake word: lets a turn be checked on the real Echo without speaking.
-WAKE_FLAG = Path("/run/echo-muse/wake")
-# 16 kHz PCM here replaces the microphone right after that wake: a scripted request on the real Echo.
-INJECT_FILE = Path("/run/echo-muse/inject.pcm")
 RECORDINGS_DIR = Path(__file__).resolve().parents[1] / "recordings"
 CHIME_SECONDS = 0.6
 FAILURE_PHRASE = "Ahora mismo no puedo conectar con Muse. Inténtalo en un momento."
@@ -162,13 +156,20 @@ class Bridge:
         self.health = Health(command_notifier(settings.notify_command), speak=self._say_alert)
         self.heartbeat = settings.state_dir / "heartbeat"
         # Said at the end of the owner's next call, never on their own; kept on disk through restarts.
+        # Hooks beside the control socket (another Echo's carry its name first). While "record" exists, idle speech is
+        # saved as WAV clips to train the wake word with; creating "wake" acts as a wake word, and 16 kHz PCM in
+        # "inject.pcm" then replaces the microphone: a scripted request checked on the real Echo without speaking.
+        hooks = settings.control_socket.parent
+        prefix = "" if settings.control_socket.name == "control.sock" else settings.control_socket.stem + "-"
+        self.recording_flag, self.wake_flag = hooks / f"{prefix}record", hooks / f"{prefix}wake"
+        self.inject_file = hooks / f"{prefix}inject.pcm"
         self.notices_file = settings.state_dir / "notices.json"
         self.ring = NoticeRing(EchoWeb(settings.echo_host, settings.state_dir / "echo-web.key"))
         self.notices: list[str] = self._load_notices()
         self._note_time_off()
         self.pairing: asyncio.Task | None = None
         self.music = Music(EchoShell(settings.echo_adb))
-        self.home = Home(AlexaAccount(settings.state_dir / "alexa-login.json"))
+        self.home = Home(AlexaAccount(settings.alexa_login or settings.state_dir / "alexa-login.json"))
         self._quiet_since = time.monotonic()  # when the speaker's own last sound ended
         self.make_pairing = lambda: Pairing(EchoShell(settings.echo_adb), EsphomeSwitch(settings.echo_host))
         self.false_wakes = FalseWakeLog(settings.state_dir / "false-wakes") if settings.save_false_wakes else None
@@ -481,7 +482,7 @@ class Bridge:
         self._ring_reply_until = 0.0
 
     def _maybe_record(self, pcm16k: bytes) -> bool:
-        if not RECORDING_FLAG.exists():
+        if not self.recording_flag.exists():
             return False
         utterance = self.idle_segmenter.feed(pcm16k, self.activity.is_speech(pcm16k))
         if utterance is None:
@@ -497,13 +498,13 @@ class Bridge:
         return True
 
     def _heard_wake_word(self, pcm16k: bytes) -> bool:
-        if WAKE_FLAG.exists():
-            WAKE_FLAG.unlink(missing_ok=True)
-            log.info("wake from %s", WAKE_FLAG)
+        if self.wake_flag.exists():
+            self.wake_flag.unlink(missing_ok=True)
+            log.info("wake from %s", self.wake_flag)
             self._forced_wake = True
-            if INJECT_FILE.exists():
-                self.injected += INJECT_FILE.read_bytes()
-                INJECT_FILE.unlink()
+            if self.inject_file.exists():
+                self.injected += self.inject_file.read_bytes()
+                self.inject_file.unlink()
             return True
         self._forced_wake = False
         heard = self.detector.feed(pcm16k)
