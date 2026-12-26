@@ -437,7 +437,7 @@ class Bridge:
             try:
                 await self.change_volume(VOLUME_STEPS if intent is Intent.LOUDER else -VOLUME_STEPS)
             except (OSError, asyncio.TimeoutError) as error:
-                log.warning("volume change failed: %s", error)
+                log.warning("volume change failed: %s", str(error) or "adb did not answer in time")
         elif intent is Intent.PAIRING:
             await self._interrupt(turn, keep_listening=False)
             self.start_pairing()
