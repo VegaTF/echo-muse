@@ -11,6 +11,7 @@
   altavoz lista                       timers and alarms pending
   altavoz cancelar <id|nombre|todo>   "todo" also silences one ringing
   altavoz volumen +2 | -3             steps of the Echo's own volume buttons
+  altavoz bluetooth                   let a phone pair for 2 minutes (Muse is away meanwhile)
 """
 import json
 import socket
@@ -60,6 +61,8 @@ def main(args: list[str]) -> int:
             return request({"command": "snooze", "minutes": int(rest[0]) if rest else 9})
         except ValueError:
             pass
+    if command == "bluetooth":
+        return request({"command": "pair"})
     if command == "lista":
         return request({"command": "list"})
     if command == "cancelar" and rest:

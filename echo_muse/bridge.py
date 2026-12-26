@@ -25,6 +25,8 @@ from .stt import UtteranceSegmenter
 from .wake_gate import WakeGate
 from .false_wakes import FalseWakeLog, PreRoll
 from .health import Health, command_notifier
+from .bluetooth import EsphomeSwitch, Pairing
+from .echo_shell import EchoShell
 
 WAKE_RETRY_SECONDS = 8
 HEALTH_CHECK_SECONDS = 30
@@ -147,6 +149,8 @@ class Bridge:
         self._wake_ignored_at = float("-inf")
         self.pre_roll = PreRoll()
         self.health = Health(command_notifier(settings.notify_command))
+        self.pairing: asyncio.Task | None = None
+        self.make_pairing = lambda: Pairing(EchoShell(settings.echo_adb), EsphomeSwitch(settings.echo_host))
         self.false_wakes = FalseWakeLog(settings.state_dir / "false-wakes") if settings.save_false_wakes else None
         self.injected = bytearray()
         self.writer: asyncio.StreamWriter | None = None
@@ -167,7 +171,7 @@ class Bridge:
     async def serve_forever(self) -> None:
         background = [asyncio.create_task(job) for job in (
             self.announcer.run(), self.announcer.watch_alarms(), self.control.serve(), self.phrases.get(FAILURE_PHRASE),
-            self._watch_health())]
+            self._watch_health(), self._restore_echo_protocol())]
         try:
             await self._keep_echo_link()
         finally:
@@ -179,9 +183,33 @@ class Bridge:
             try:
                 await self._serve_echo()
             except (OSError, ConnectionError, asyncio.IncompleteReadError) as error:
-                log.warning("Echo link lost (%s); retrying in 3 s", error)
+                pairing = self.pairing is not None and not self.pairing.done()  # the Echo is on ESPHome meanwhile
+                log.log(logging.DEBUG if pairing else logging.WARNING, "Echo link lost (%s); retrying in 3 s", error)
             self.health.echo_down(time.monotonic())
             await asyncio.sleep(3)
+
+    async def _restore_echo_protocol(self) -> None:
+        """A pairing cut short by a restart leaves the Echo on ESPHome: put it back."""
+        if not self.settings.echo_adb:
+            return
+        try:
+            if await EchoShell(self.settings.echo_adb).restore_protocol():
+                log.warning("the Echo was left on ESPHome by an interrupted pairing: restored")
+        except (OSError, asyncio.TimeoutError) as error:
+            log.warning("could not check the Echo's protocol: %s", error)
+
+    def start_pairing(self) -> str:
+        if self.pairing is not None and not self.pairing.done():
+            return "already pairing"
+        self.pairing = asyncio.create_task(self._pair())
+        return "pairing open for 2 minutes"
+
+    async def _pair(self) -> None:
+        turn = self.turn
+        if turn is not None and turn.task is not None and not turn.task.done():
+            await asyncio.gather(turn.task, return_exceptions=True)  # its closing sound first
+        result = await self.make_pairing().run()
+        log.info("Bluetooth pairing: %s", result)
 
     async def _watch_health(self) -> None:
         self.health.echo_down(time.monotonic())  # until the first connection
@@ -338,6 +366,9 @@ class Bridge:
                 await self.change_volume(VOLUME_STEPS if intent is Intent.LOUDER else -VOLUME_STEPS)
             except (OSError, asyncio.TimeoutError) as error:
                 log.warning("volume change failed: %s", error)
+        elif intent is Intent.PAIRING:
+            await self._interrupt(turn, keep_listening=False)
+            self.start_pairing()
         elif intent is Intent.CONVERSATION:
             turn.state.start_conversation()
             if turn.deadline is not None:  # heard late, after the follow-up window had started

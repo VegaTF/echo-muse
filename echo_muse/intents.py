@@ -11,6 +11,7 @@ class Intent(Enum):
     CONVERSATION = "conversation"  # keep listening between turns until told otherwise
     LOUDER = "louder"
     QUIETER = "quieter"
+    PAIRING = "pairing"            # open Bluetooth pairing for a phone
 
 
 # Only short utterances count: Muse's own speech leaking into the microphone is long.
@@ -30,6 +31,10 @@ GOODBYE_KEYWORDS = {"gracias", "adios", "luego", "esta", "listo", "todo", "mas"}
 CONVERSATION_VERBS = {"hablar", "charlar", "hablamos", "charlamos", "hablemos", "charlemos", "conversacion", "conversar"}
 CONVERSATION_CUES = {"vamos", "rato", "quiero", "modo", "contigo", "un", "poco"}
 CONVERSATION_ALONE = {"hablemos", "charlemos"}
+# "activa el bluetooth", "modo emparejamiento", "empareja el móvil"
+PAIRING_WORDS = {"bluetooth", "blutuz", "emparejamiento", "empareja", "emparejar"}
+PAIRING_PHRASES = ("activa el bluetooth", "pon el bluetooth", "conecta el bluetooth", "activa el blutuz",
+                   "modo emparejamiento", "empareja el movil", "emparejar el movil")
 # Every word the recognizer may need for these.
 CONVERSATION_PHRASES = tuple(sorted(CONVERSATION_VERBS | CONVERSATION_CUES | {"a"}))
 
@@ -49,6 +54,8 @@ def classify(text: str) -> Intent:
         return Intent.CONVERSATION
     if len(phrase.split()) > MAX_COMMAND_WORDS:
         return Intent.NONE
+    if words & PAIRING_WORDS and words <= {w for p in PAIRING_PHRASES for w in p.split()}:
+        return Intent.PAIRING
     if phrase in LOUDER_PHRASES:
         return Intent.LOUDER
     if phrase in QUIETER_PHRASES:

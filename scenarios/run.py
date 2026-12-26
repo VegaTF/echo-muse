@@ -30,7 +30,7 @@ class Scenario:
         self.tmp = Path(tempfile.mkdtemp())
         settings = Settings("127.0.0.1", self.echo.port, "test", "default",
                             PROJECT_ROOT / "build/wakeword/libmuse_wakeword.so", FOLLOW_UP, CONVERSATION, 180,
-                            quiet_hours="", state_dir=self.tmp, echo_adb="none",
+                            quiet_hours="", state_dir=self.tmp, echo_adb="",
                             control_socket=self.tmp / "control.sock")
         self.bridge = Bridge(settings, self.muse)
         self.bridge.detector = FakeDetector()
@@ -434,6 +434,21 @@ async def wake_word_then_snooze(s: Scenario) -> None:
     s.check(s.bridge.turn is None, "a Muse call opened")
 
 
+async def bluetooth_pairing_by_voice(s: Scenario) -> None:
+    started = []
+
+    class FakePairing:
+        async def run(self):
+            started.append(time.monotonic())
+            return "paired"
+    s.bridge.make_pairing = FakePairing
+    await s.wake("Activa el bluetooth")
+    closed = await s.until_closed(6)
+    await asyncio.sleep(0.5)
+    s.check(closed is not None, "the call did not close for pairing")
+    s.check(len(started) == 1, f"pairing ran {len(started)} times")
+
+
 SCENARIOS = {
     "silence_after_wake": ([], silence_after_wake),
     "long_talk_is_never_cut": ([], long_talk_is_never_cut),
@@ -465,6 +480,7 @@ SCENARIOS = {
     "false_wake_is_kept_for_training": ([Reply("Las cinco.")], false_wake_is_kept_for_training),
     "ringing_alarm_snoozed_by_voice": ([], ringing_alarm_snoozed_by_voice),
     "wake_word_then_snooze": ([], wake_word_then_snooze),
+    "bluetooth_pairing_by_voice": ([Reply("Vale.")], bluetooth_pairing_by_voice),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),
 }
 

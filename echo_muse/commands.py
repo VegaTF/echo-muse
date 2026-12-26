@@ -4,8 +4,8 @@ import logging
 from pathlib import Path
 
 from .config import PROJECT_ROOT
-from .intents import (CONVERSATION_PHRASES, GOODBYE_PHRASES, LOUDER_PHRASES, QUIETER_PHRASES, SNOOZE_PHRASES,
-                      STOP_PHRASES)
+from .intents import (CONVERSATION_PHRASES, GOODBYE_PHRASES, LOUDER_PHRASES, PAIRING_PHRASES, QUIETER_PHRASES,
+                      SNOOZE_PHRASES, STOP_PHRASES)
 
 log = logging.getLogger(__name__)
 
@@ -17,7 +17,7 @@ LENIENT_MIN_CONFIDENCE = 0.6
 # Accented spellings as the model's lexicon has them; the intents compare without accents.
 ACCENTED = {"parate": "párate", "callate": "cállate", "dejalo": "déjalo", "adios": "adiós", "mas": "más",
             "esta": "está", "conversacion": "conversación", "dieciseis": "dieciséis", "veintidos": "veintidós",
-            "veintitres": "veintitrés", "veintiseis": "veintiséis"}
+            "veintitres": "veintitrés", "veintiseis": "veintiséis", "movil": "móvil"}
 
 
 def vocabulary(*phrase_sets) -> list[str]:
@@ -26,7 +26,8 @@ def vocabulary(*phrase_sets) -> list[str]:
 
 
 # In a turn: what the speaker itself handles. While a timer rings: stopping and snoozing it.
-TURN_VOCABULARY = vocabulary(STOP_PHRASES, GOODBYE_PHRASES, CONVERSATION_PHRASES, LOUDER_PHRASES, QUIETER_PHRASES)
+TURN_VOCABULARY = vocabulary(STOP_PHRASES, GOODBYE_PHRASES, CONVERSATION_PHRASES, LOUDER_PHRASES, QUIETER_PHRASES,
+                             PAIRING_PHRASES)
 RING_VOCABULARY = vocabulary(STOP_PHRASES, GOODBYE_PHRASES, SNOOZE_PHRASES)
 
 

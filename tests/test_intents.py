@@ -55,5 +55,16 @@ class SnoozeTest(unittest.TestCase):
             self.assertIsNone(snooze_minutes(said), said)
 
 
+
+class PairingIntentTest(unittest.TestCase):
+    def test_pairing_phrases(self):
+        for said in ("activa el bluetooth", "modo emparejamiento", "empareja el móvil", "bluetooth"):
+            self.assertIs(classify(said), Intent.PAIRING, said)
+
+    def test_other_bluetooth_talk_is_for_muse(self):
+        self.assertIs(classify("para"), Intent.STOP)
+        self.assertIs(classify("el bluetooth del coche no va"), Intent.NONE)
+
+
 if __name__ == "__main__":
     unittest.main()

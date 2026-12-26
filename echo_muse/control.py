@@ -73,8 +73,11 @@ class Control:
             steps = int(request.get("steps", 0))
             await self.bridge.change_volume(steps)
             return {"result": f"volume {steps:+d} steps"}
+        if command == "pair":
+            return {"result": self.bridge.start_pairing()}
         if command == "status":
-            busy = self.bridge.turn_active() or announcer.ringing or not announcer.queue.empty()
+            pairing = self.bridge.pairing is not None and not self.bridge.pairing.done()
+            busy = self.bridge.turn_active() or announcer.ringing or not announcer.queue.empty() or pairing
             return {"result": "busy" if busy else "idle"}
         raise ValueError(f"unknown command {command!r}")
 
