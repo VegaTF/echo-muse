@@ -90,6 +90,10 @@ class Control:
         try:
             if action == "list":
                 return await home.names()
+            if action == "routines":
+                return await home.routine_names()
+            if action == "routine" and name:
+                return await home.routine(name)
             if action in ("on", "off") and name:
                 return await home.power(name, action == "on")
             if action == "brightness" and name:
@@ -103,7 +107,8 @@ class Control:
         except HomeError as error:
             raise ValueError(str(error)) from None
         raise ValueError("casa: lista | enciende|apaga <nombre> | brillo <nombre> <0-100> | "
-                         "temperatura <nombre> <grados> | modo <nombre> <modo> | color <nombre> <color>")
+                         "temperatura <nombre> <grados> | modo <nombre> <modo> | color <nombre> <color> | "
+                         "rutinas | rutina <nombre>")
 
     async def serve(self) -> None:
         socket_path = self.bridge.settings.control_socket

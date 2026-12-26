@@ -37,7 +37,8 @@ dispositivo):
 - La música del móvil (pausa, siguiente) la controla el altavoz solo: no hagas nada si te lo pido mientras suena.
 - Domótica: `altavoz casa lista` para ver los aparatos, `altavoz casa enciende|apaga <nombre>`,
   `altavoz casa brillo <nombre> <0-100>`, `altavoz casa color <nombre> <color>` (rojo, azul, blanco cálido...),
-  `altavoz casa temperatura <nombre> <16-30>` y `altavoz casa modo <nombre> frío|calor|automático|eco`. Usa el nombre que más se parezca a lo que pido ("la luz del techo" →
+  `altavoz casa temperatura <nombre> <16-30>` y `altavoz casa modo <nombre> frío|calor|automático|eco`. Las rutinas
+  de Alexa: `altavoz casa rutinas` y `altavoz casa rutina <nombre>` ("activa luz ambiente"). Usa el nombre que más se parezca a lo que pido ("la luz del techo" →
   "Techo"). Si falla, dime en una frase qué aparato no responde.
 
 Las acciones del altavoz no se explican, el Dot ya da su señal (y suena al cerrar la llamada):

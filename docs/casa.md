@@ -31,7 +31,14 @@ altavoz casa color Techo azul
 altavoz casa color Bombilla blanco cálido
 altavoz casa temperatura aire 23
 altavoz casa modo aire frío
+altavoz casa rutinas
+altavoz casa rutina "Luz ambiente"
 ```
+
+Las rutinas son las que guardes en la app de Alexa. Como tu Echo ya no es un Echo de Alexa, no las lanza Amazon: el
+puente lee sus pasos y da él las órdenes. Hace los de encender, apagar y brillo; los que no son de domótica (el
+tiempo, la agenda) se saltan y lo dice. Si una rutina apunta a un aparato que borraste y volviste a añadir, edítala en
+la app y vuelve a elegirlo.
 
 Los nombres son los de la app de Alexa, sin importar mayúsculas ni tildes. Si dos aparatos se llaman igual, se manda
 a los dos y basta con que uno responda.

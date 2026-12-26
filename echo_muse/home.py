@@ -13,7 +13,12 @@ CATEGORIES = {"LIGHT": "luz", "SMARTPLUG": "enchufe", "SWITCH": "interruptor", "
 DEVICES_CACHE_SECONDS = 600
 # The Alexa app's own device query, plus which features each device has.
 LIST_DEVICES = """query listDevices { listEndpoints(listEndpointsInput: {includeHouseholdDevices: true}) { endpoints {
-  endpointId: id friendlyNameObject { value { text } } displayCategories { primary { value } } features { name } } } }"""
+  endpointId: id friendlyNameObject { value { text } } displayCategories { primary { value } } features { name }
+  legacyIdentifiers { chrsIdentifier { entityId } } } } }"""
+# A routine's smart home step, as the Alexa app saves it, in this module's terms: (feature, operation, payload keys).
+ROUTINE_OPERATIONS = {"turnOn": ("power", "turnOn", ()), "turnOff": ("power", "turnOff", ()),
+                      "setBrightness": ("brightness", "setBrightness", ("brightness",))}
+SMART_HOME_STEP = "Alexa.SmartHome.Batch"
 MODES = {"frio": "COOL", "calor": "HEAT", "auto": "AUTO", "automatico": "AUTO", "eco": "ECO"}
 MIN_CELSIUS, MAX_CELSIUS = 16, 30
 HUES = {"rojo": 0, "naranja": 30, "amarillo": 60, "verde": 120, "cian": 180, "azul": 240, "morado": 280,
@@ -92,6 +97,47 @@ class Home:
         await self._set(requests)
         return f"{found[0]['name']} en {color.strip().lower()}"
 
+    async def routine_names(self) -> list[str]:
+        return list(await self.alexa.routines())
+
+    async def routine(self, name: str) -> str:
+        """Runs the smart home steps of an Alexa app routine here: Alexa itself would need an Echo of its own."""
+        routines = await self.alexa.routines()
+        steps = next((steps for title, steps in routines.items() if plain(title) == plain(name)), None)
+        if steps is None:
+            raise HomeError(f"no hay ninguna rutina llamada {name!r}; hay: {', '.join(routines) or 'ninguna'}")
+        title = next(title for title in routines if plain(title) == plain(name))
+        by_entity = {device.get("entity"): device for device in await self.alexa.devices()}
+        requests, missing, unsupported, other = [], 0, 0, 0
+        for kind, payload in steps:
+            if kind != SMART_HOME_STEP:
+                other += 1
+                continue
+            device = by_entity.get(payload.get("target"))
+            for operation in payload.get("operations") or []:
+                known = ROUTINE_OPERATIONS.get(operation.get("type"))
+                if device is None:
+                    missing += 1
+                elif known is None:
+                    unsupported += 1
+                else:
+                    feature, name_of_operation, keys = known
+                    request = {"endpointId": device["id"], "featureName": feature,
+                               "featureOperationName": name_of_operation}
+                    if keys:
+                        request["payload"] = {key: operation.get(key) for key in keys}
+                    requests.append(request)
+        if requests:
+            await self._set(requests)
+        skipped = [f"{count} paso{'s' if count > 1 else ''} {why}" for count, why in (
+            (missing, "con un aparato que ya no está en Alexa"), (unsupported, "con una orden que aún no sé dar"),
+            (other, "que no es de domótica")) if count]
+        if not skipped:
+            return f"Rutina {title} hecha"
+        done = "hecha en parte" if requests else "sin hacer"
+        advice = " (edítala en la app de Alexa)" if missing else ""
+        return f"Rutina {title} {done}. Me salté {'; '.join(skipped)}{advice}"
+
     async def _find(self, name: str, feature: str = "", what: str = "") -> list[dict]:
         devices = await self.alexa.devices()
         found = [d for d in devices if plain(d["name"]) == plain(name)]
@@ -130,10 +176,18 @@ class AlexaAccount:
                 if category in CATEGORIES:
                     name = endpoint["friendlyNameObject"]["value"]["text"]
                     features = {feature["name"] for feature in endpoint.get("features") or []}
+                    entity = ((endpoint.get("legacyIdentifiers") or {}).get("chrsIdentifier") or {}).get("entityId")
                     self._devices.append({"id": endpoint["endpointId"], "name": name, "category": category,
-                                          "features": features})
+                                          "features": features, "entity": entity})
             self._devices_at = time.monotonic()
         return self._devices
+
+    async def routines(self) -> dict[str, list[tuple[str, dict]]]:
+        """The enabled routines of the Alexa app, each as its steps in order: (step type, its payload)."""
+        api = await self._connect()
+        await api.update_routines()
+        return {name: list(_steps(sequence.get("startNode") or {}))
+                for name, sequence in api._sequence_handler._routines.items()}
 
     async def set_features(self, requests: list[dict]) -> list[str]:
         body = await self._graphql({"operationName": "setEndpointFeatures", "query": SET_FEATURES,
@@ -176,3 +230,11 @@ class AlexaAccount:
         await api.login.login_mode_stored_data()
         self._api = api
         return api
+
+
+def _steps(node: dict):
+    """A routine's steps in order, through its serial and parallel groups."""
+    for child in node.get("nodesToExecute") or []:
+        yield from _steps(child)
+    if node.get("type"):
+        yield node["type"], node.get("operationPayload") or {}

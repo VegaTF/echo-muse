@@ -18,6 +18,8 @@
   altavoz casa temperatura <nombre> <16-30>
   altavoz casa modo <nombre> frío|calor|automático|eco
   altavoz casa color <nombre> rojo|azul|...|blanco|blanco cálido|blanco frío
+  altavoz casa rutinas                the routines saved in the Alexa app
+  altavoz casa rutina <nombre>        run one (its smart home steps)
 """
 import json
 import socket
@@ -69,7 +71,8 @@ def main(args: list[str]) -> int:
             pass
     if command == "casa" and rest:
         action = {"lista": "list", "enciende": "on", "apaga": "off", "brillo": "brightness",
-                  "temperatura": "temperature", "modo": "mode", "color": "color"}.get(rest[0])
+                  "temperatura": "temperature", "modo": "mode", "color": "color",
+                  "rutinas": "routines", "rutina": "routine"}.get(rest[0])
         if action in ("brightness", "temperature") and len(rest) >= 3 and rest[-1].isdigit():
             return request({"command": "home", "action": action, "name": " ".join(rest[1:-1]), "value": int(rest[-1])})
         if action == "mode" and len(rest) >= 3:

@@ -13,6 +13,18 @@ DEVICES = [
 ]
 
 
+for number, device in enumerate(DEVICES, 1):
+    device["entity"] = f"ent{number}"
+
+ROUTINES = {
+    "Luz ambiente": [("Alexa.SmartHome.Batch", {"target": "ent3", "operations": [{"type": "turnOn"}]}),
+                     ("Alexa.SmartHome.Batch", {"target": "ent4", "operations": [{"type": "setBrightness",
+                                                                                   "brightness": 30}]})],
+    "Vieja": [("Alexa.SmartHome.Batch", {"target": "gone", "operations": [{"type": "turnOff"}]}),
+              ("Alexa.Weather.Play", {})],
+}
+
+
 class FakeAlexa:
     def __init__(self, failing=()):
         self.sent = []
@@ -20,6 +32,9 @@ class FakeAlexa:
 
     async def devices(self):
         return DEVICES
+
+    async def routines(self):
+        return ROUTINES
 
     async def set_features(self, requests):
         self.sent.extend(requests)
@@ -107,6 +122,28 @@ class MoreFeaturesTest(unittest.TestCase):
         self.assertIn("color", str(error.exception))
         with self.assertRaises(HomeError):
             run(Home(FakeAlexa()).temperature("techo", 22))
+
+
+class RoutineTest(unittest.TestCase):
+    def test_lists_routines(self):
+        self.assertEqual(run(Home(FakeAlexa()).routine_names()), ["Luz ambiente", "Vieja"])
+
+    def test_runs_its_smart_home_steps(self):
+        alexa = FakeAlexa()
+        self.assertEqual(run(Home(alexa).routine("luz ambiente")), "Rutina Luz ambiente hecha")
+        self.assertEqual([(r["endpointId"], r["featureOperationName"]) for r in alexa.sent],
+                         [("e3", "turnOn"), ("e4", "setBrightness")])
+        self.assertEqual(alexa.sent[1]["payload"], {"brightness": 30})
+
+    def test_says_what_it_could_not_do(self):
+        result = run(Home(FakeAlexa()).routine("vieja"))
+        self.assertIn("un aparato que ya no está en Alexa", result)
+        self.assertIn("1 paso que no es de domótica", result)
+
+    def test_unknown_routine(self):
+        with self.assertRaises(HomeError) as error:
+            run(Home(FakeAlexa()).routine("cena"))
+        self.assertIn("Luz ambiente", str(error.exception))
 
 
 if __name__ == "__main__":

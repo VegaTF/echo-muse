@@ -51,7 +51,8 @@ Además:
 ## Qué no incluye (de momento)
 
 - **Poner música por voz** ("pon música de..."): el Echo reproduce lo que mandes desde el móvil por Bluetooth.
-- **Rutinas guardadas** ("buenos días" con luces, tiempo y agenda). Muse encadena acciones si se lo pides.
+- **Pasos de rutina que no sean de domótica** (el tiempo, la agenda, música): las rutinas de la app de Alexa se
+  ejecutan, pero solo sus encendidos, apagados y brillos. Lo demás se lo puedes pedir a Muse.
 - **Llamadas, intercomunicador entre Echos y reconocimiento de quién habla.**
 - **Otros idiomas** que no sean español.
 
@@ -137,6 +138,7 @@ altavoz casa brillo <nombre> <0-100>
 altavoz casa color <nombre> <color>
 altavoz casa temperatura <nombre> <16-30>
 altavoz casa modo <nombre> frío|calor|automático|eco
+altavoz casa rutinas | rutina <nombre>
 ```
 
 ## Privacidad
