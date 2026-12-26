@@ -28,6 +28,7 @@ from .health import Health, command_notifier
 from .bluetooth import EsphomeSwitch, Pairing
 from .echo_shell import EchoShell
 from .media import LOOK_SECONDS, Music
+from .home import AlexaAccount, Home
 
 WAKE_RETRY_SECONDS = 8
 HEALTH_CHECK_SECONDS = 30
@@ -137,9 +138,7 @@ class Bridge:
     def __init__(self, settings: Settings, muse: MuseLink) -> None:
         self.settings = settings
         self.muse = muse
-        os.environ.setdefault("MUSE_WAKEWORD_LIBRARY", str(settings.wake_library))
-        from musegadget.wakeword import WakeWordDetector
-        self.detector = WakeWordDetector(sensitivity=settings.wake_sensitivity)
+        self.detector = self._wake_detector(settings)
         self.activity = VoiceActivity()
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
@@ -152,6 +151,7 @@ class Bridge:
         self.health = Health(command_notifier(settings.notify_command))
         self.pairing: asyncio.Task | None = None
         self.music = Music(EchoShell(settings.echo_adb))
+        self.home = Home(AlexaAccount(settings.state_dir / "alexa-login.json"))
         self._quiet_since = time.monotonic()  # when the speaker's own last sound ended
         self.make_pairing = lambda: Pairing(EchoShell(settings.echo_adb), EsphomeSwitch(settings.echo_host))
         self.false_wakes = FalseWakeLog(settings.state_dir / "false-wakes") if settings.save_false_wakes else None
@@ -170,6 +170,16 @@ class Bridge:
         await change_volume(self.settings.echo_adb, steps)
 
     # --- the Echo link -------------------------------------------------------------------------
+
+    @staticmethod
+    def _wake_detector(settings: Settings):
+        if settings.wake_model:  # a model of your own, such as the "oye mius" one trained in training/
+            from .wake_word import OwnWakeWord
+            log.info("wake word model: %s", settings.wake_model.name)
+            return OwnWakeWord(settings.wake_model, settings.wake_sensitivity)
+        os.environ.setdefault("MUSE_WAKEWORD_LIBRARY", str(settings.wake_library))
+        from musegadget.wakeword import WakeWordDetector
+        return WakeWordDetector(sensitivity=settings.wake_sensitivity)
 
     async def serve_forever(self) -> None:
         background = [asyncio.create_task(job) for job in (

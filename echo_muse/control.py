@@ -7,6 +7,7 @@ import os
 import time
 from datetime import datetime
 
+from .home import HomeError
 from .schedule import next_on_days, parse_clock, parse_days, parse_duration
 
 DAY_LETTERS = "LMXJVSD"
@@ -73,6 +74,8 @@ class Control:
             steps = int(request.get("steps", 0))
             await self.bridge.change_volume(steps)
             return {"result": f"volume {steps:+d} steps"}
+        if command == "home":
+            return {"result": await self._home(request)}
         if command == "pair":
             return {"result": self.bridge.start_pairing()}
         if command == "status":
@@ -80,6 +83,20 @@ class Control:
             busy = self.bridge.turn_active() or announcer.ringing or not announcer.queue.empty() or pairing
             return {"result": "busy" if busy else "idle"}
         raise ValueError(f"unknown command {command!r}")
+
+    async def _home(self, request: dict):
+        home, action = self.bridge.home, str(request.get("action", ""))
+        name = str(request.get("name", "")).strip()
+        try:
+            if action == "list":
+                return await home.list()
+            if action in ("on", "off") and name:
+                return await home.power(name, action == "on")
+            if action == "brightness" and name:
+                return await home.brightness(name, int(request.get("value", -1)))
+        except HomeError as error:
+            raise ValueError(str(error)) from None
+        raise ValueError("casa: lista | enciende <nombre> | apaga <nombre> | brillo <nombre> <0-100>")
 
     async def serve(self) -> None:
         socket_path = self.bridge.settings.control_socket

@@ -35,6 +35,9 @@ dispositivo):
 - `altavoz decir "texto"`: para avisarme de algo por tu cuenta. De noche no suena salvo con `--urgente`.
 - `altavoz volumen +2` o `-2`. `altavoz bluetooth`: deja emparejar un móvil 2 minutos.
 - La música del móvil (pausa, siguiente) la controla el altavoz solo: no hagas nada si te lo pido mientras suena.
+- Domótica: `altavoz casa lista` para ver los aparatos, `altavoz casa enciende|apaga <nombre>`,
+  `altavoz casa brillo <nombre> <0-100>`. Usa el nombre que más se parezca a lo que pido ("la luz del techo" →
+  "Techo"). Hazlo sin narrar: como mucho "Hecho." Si falla, dime en una frase qué aparato no responde.
 
 Las acciones del altavoz no se explican, el Dot ya da su señal:
 - Volumen: ejecútalo y no digas nada.

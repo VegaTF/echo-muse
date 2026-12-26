@@ -1,0 +1,38 @@
+# Domótica con tu cuenta de Alexa
+
+El altavoz controla los aparatos de tu cuenta de Alexa (bombillas, enchufes, interruptores...) con las mismas
+llamadas que hace la app de Alexa cuando pulsas un botón. Funciona con todo lo que funcione con Alexa, sin un Echo
+conectado a Amazon, sin Home Assistant y sin tocar el Echo de Muse.
+
+## Iniciar sesión (una vez)
+
+Necesitas la verificación en dos pasos de Amazon con una **app de autenticación** (Google Authenticator, Microsoft
+Authenticator, 1Password...): los códigos por SMS no sirven aquí. Actívala en amazon.es › Cuenta › Inicio de sesión y
+seguridad › Verificación en dos pasos.
+
+```sh
+sudo echo-muse-alexa-login
+sudo systemctl restart echo-muse
+```
+
+Te pide el email, la contraseña y el código de la app. La contraseña no se guarda: solo la sesión que devuelve
+Amazon, en `STATE_DIR/alexa-login.json`, legible solo por root. Para cerrar la sesión, borra ese archivo.
+
+## Uso
+
+Muse lo hace solo cuando se lo pides ("oye Muse, apaga la luz del techo"). A mano:
+
+```sh
+altavoz casa lista
+altavoz casa enciende Bombilla
+altavoz casa apaga "Luz del techo"
+altavoz casa brillo Estante 40
+```
+
+Los nombres son los de la app de Alexa, sin importar mayúsculas ni tildes. Si dos aparatos se llaman igual, se manda
+a los dos y basta con que uno responda.
+
+## Límites
+
+- Es la API interna de la app de Alexa, no una oficial: si Amazon la cambia, dejará de funcionar hasta adaptarla.
+- De momento: encender, apagar y brillo. Termostatos y aire acondicionado, todavía no.

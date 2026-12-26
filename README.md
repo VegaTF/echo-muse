@@ -29,6 +29,7 @@ nube propios ni costes de API.
 | "Para" / "Pospón quince minutos" mientras suena | La apaga / vuelve a sonar en 15 minutos exactos (9 si no dices cuántos). |
 | "Activa el Bluetooth" | Dos minutos para emparejar un móvil; después vuelve a Muse. |
 | "Para", "pausa", "continúa", "siguiente", "anterior" con música | Controla la música del móvil, como en Alexa. |
+| "Apaga la luz del techo", "pon el estante al 40 %" | Los aparatos de tu cuenta de Alexa, sin Echo con Alexa ([docs/casa.md](docs/casa.md)). |
 
 Muse también puede hablar por su cuenta (`altavoz decir`): nunca en las horas de silencio salvo urgencias, y solo
 si hay alguien en casa si le dices qué móviles mirar. Si el altavoz deja de funcionar, te llega un aviso.
@@ -70,6 +71,7 @@ altavoz posponer [minutos]
 altavoz decir "La lavadora ha terminado" [--urgente]
 altavoz volumen +2
 altavoz bluetooth
+altavoz casa enciende|apaga <nombre>   # domótica de tu cuenta de Alexa
 ```
 
 ## Cómo funciona
@@ -92,7 +94,7 @@ puente en marcha, crear `/run/echo-muse/wake` equivale a decir la palabra de act
 ## Pendiente
 
 - La palabra de activación es "Hey Muse", la del SDK; se está entrenando un modelo para "Oye Muse" (`training/`).
-- Domótica: Muse controla lo que alcanza por sí mismo; el puente no habla con luces ni enchufes.
+- Domótica: termostatos y aire acondicionado de la cuenta de Alexa.
 
 ## Licencia
 

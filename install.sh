@@ -58,6 +58,11 @@ getent group "$CONTROL_GROUP" >/dev/null || groupadd --system "$CONTROL_GROUP"
 install -m 755 "$ROOT/bin/altavoz" /usr/local/bin/altavoz
 echo "members of group $CONTROL_GROUP can use it (Muse's account must be one)"
 
+step "Amazon login for smart home devices"
+printf '#!/bin/sh\ncd %s && exec %s -m echo_muse.alexa_login "$@"\n' "$ROOT" "$PYTHON" > /usr/local/bin/echo-muse-alexa-login
+chmod 755 /usr/local/bin/echo-muse-alexa-login
+echo "optional: sudo echo-muse-alexa-login (see docs/casa.md)"
+
 step "Services"
 for unit in echo-muse.service echo-muse-backup.service echo-muse-backup.timer; do
     sed -e "s|@ROOT@|$ROOT|g" -e "s|@PYTHON@|$PYTHON|g" "$ROOT/deploy/$unit" > "/etc/systemd/system/$unit"
