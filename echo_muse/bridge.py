@@ -26,6 +26,7 @@ from .wake_gate import WakeGate
 from .false_wakes import FalseWakeLog, PreRoll
 from .health import Health, command_notifier
 from .bluetooth import EsphomeSwitch, Pairing
+from .bluetooth import ESPHOME_PORT
 from .echo_shell import EchoShell
 from .media import LOOK_SECONDS, Music
 from .home import AlexaAccount, Home
@@ -215,6 +216,17 @@ class Bridge:
             self.health.echo_down(time.monotonic())
             await asyncio.sleep(3)
 
+    async def _guard_echo(self, bridge_ip: str) -> None:
+        """adb, the microphone and the pairing port answer only this server (see echo_shell.guard_script)."""
+        if not self.settings.echo_adb:
+            return
+        ports = [int(self.settings.echo_adb.rsplit(":", 1)[-1]), self.settings.echo_port, ESPHOME_PORT]
+        try:
+            await EchoShell(self.settings.echo_adb).guard(bridge_ip, ports)
+            log.info("Echo ports %s open only to %s", ports, bridge_ip)
+        except (OSError, ValueError, asyncio.TimeoutError) as error:
+            log.warning("could not limit the Echo's ports to this server: %s", str(error) or "adb did not answer")
+
     async def _restore_echo_protocol(self) -> None:
         """A pairing cut short by a restart leaves the Echo on ESPHome: put it back."""
         if not self.settings.echo_adb:
@@ -318,6 +330,7 @@ class Bridge:
         await writer.drain()
         self.writer = writer
         asyncio.create_task(self._prewarm())
+        asyncio.create_task(self._guard_echo(writer.get_extra_info("sockname")[0]))
         try:
             while True:
                 event = await self._next_event(reader, writer)

@@ -1,5 +1,6 @@
 """Commands run on the Echo over adb (root, over Wi-Fi): its buttons, its configuration, its log."""
 import asyncio
+import ipaddress
 import os
 
 ADB_TIMEOUT_SECONDS = 15
@@ -38,12 +39,35 @@ async def shell(target: str, script: str) -> str:
     return output
 
 
+GUARD_CHAIN = "echomuse"
+
+
+def guard_script(bridge_ip: str, ports: list[int]) -> str:
+    """adb is a root shell with no password, and Wyoming is the microphone: only the bridge's address may reach them.
+    In the raw table, which the Echo's own firewall (echo-dot-assist's lockdown) never rebuilds; a reboot clears it,
+    and the bridge puts it back on every connection."""
+    ip = str(ipaddress.IPv4Address(bridge_ip))  # ValueError for anything else: it goes into a shell
+    listed = ",".join(str(int(port)) for port in ports)
+    lines = []
+    for tool, allow in (("iptables", f"-A {GUARD_CHAIN} -i wlan0 -p tcp -s {ip} -j RETURN"), ("ip6tables", "")):
+        lines += [f"{tool} -w -t raw -N {GUARD_CHAIN} 2>/dev/null", f"{tool} -w -t raw -F {GUARD_CHAIN}"]
+        if allow:
+            lines.append(f"{tool} -w -t raw {allow}")
+        lines += [f"{tool} -w -t raw -A {GUARD_CHAIN} -i wlan0 -p tcp -m multiport --dports {listed} -j DROP",
+                  f"{tool} -w -t raw -C PREROUTING -j {GUARD_CHAIN} 2>/dev/null || "
+                  f"{tool} -w -t raw -I PREROUTING 1 -j {GUARD_CHAIN}"]
+    return "; ".join(lines)
+
+
 class EchoShell:
     def __init__(self, target: str) -> None:
         self.target = target
 
     async def run(self, script: str) -> str:
         return await shell(self.target, script)
+
+    async def guard(self, bridge_ip: str, ports: list[int]) -> None:
+        await self.run(guard_script(bridge_ip, ports))
 
     async def use_esphome(self) -> None:
         await self.run(f"cp {CONF} {SAVED_CONF} && sed -i 's/^PROTO=.*/PROTO=esphome/' {CONF} && "

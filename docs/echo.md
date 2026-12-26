@@ -21,7 +21,7 @@ ADB_WIFI=1
 | `PROTO=wyoming` | El Echo manda su micrófono al puente por el puerto 16700 en vez de a Home Assistant. |
 | `-w remote` | La palabra de activación ("Oye Muse") la detecta el puente, no el Echo. |
 | `-D` | El micrófono sigue abierto mientras suena la respuesta, para que "para" o la palabra corten a Muse. |
-| `ADB_WIFI=1` | `adb` por Wi-Fi: el puente lo usa para el volumen, los botones, el Bluetooth y las copias. |
+| `ADB_WIFI=1` | `adb` por Wi-Fi: el puente lo usa para el volumen, los botones, el Bluetooth y las copias. Es una consola de administrador sin contraseña: el puente cierra en el Echo `adb`, el micrófono y el puerto de emparejamiento a todo el que no sea su servidor (se vuelve a aplicar en cada conexión; reiniciar el Echo lo quita hasta entonces). Reserva también la IP del servidor en el router. |
 
 Después reinicia hassmic: `adb shell 'kill -TERM $(pidof hassmic); sleep 3; setprop ctl.restart hassmic'`.
 

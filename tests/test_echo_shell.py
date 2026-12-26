@@ -38,5 +38,18 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(len(fake.calls), 1)
 
 
+class GuardTest(unittest.TestCase):
+    def test_only_the_bridge_reaches_the_ports(self):
+        script = echo_shell.guard_script("192.168.1.169", [5555, 16700])
+        self.assertIn("-s 192.168.1.169 -j RETURN", script)
+        self.assertIn("--dports 5555,16700 -j DROP", script)
+        self.assertIn("ip6tables", script)  # adbd listens on IPv6 too
+        self.assertIn("-t raw", script)  # the table the Echo's own firewall never rebuilds
+
+    def test_refuses_anything_but_an_address(self):
+        with self.assertRaises(ValueError):
+            echo_shell.guard_script("1.2.3.4; reboot", [5555])
+
+
 if __name__ == "__main__":
     unittest.main()
