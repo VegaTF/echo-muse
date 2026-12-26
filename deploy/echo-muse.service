@@ -1,0 +1,14 @@
+[Unit]
+Description=Echo Dot to Muse voice bridge
+After=network-online.target musegadget.service
+Wants=network-online.target
+
+[Service]
+# Root: the Muse pairing credentials in /var/lib/musegadget are readable only by root.
+ExecStart=@PYTHON@ @ROOT@/run.py
+EnvironmentFile=/etc/echo-muse/echo-muse.conf
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+build/
+vendor/
+__pycache__/
+.env
+CLAUDE.md
+.claude/
+contexto/bocetos/
+contexto/referencias/

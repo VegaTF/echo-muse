@@ -1,0 +1,82 @@
+"""A persistent link to the user's Muse, adapted from `musegadget voice-call` (musegadget/cli.py)."""
+import asyncio
+import logging
+
+from musegadget import __version__, config, identity, muse_api, server_hosts, tls
+from musegadget.link_client import DeviceDescription, LinkSession
+from musegadget.voice_call import TRANSPORT_READY_TIMEOUT_S, VoiceCall
+
+log = logging.getLogger(__name__)
+
+# Same false-wake guard the SDK uses after its own Hey Muse detector.
+WAKE_SPEECH_TIMEOUT = 5.0
+
+
+class MuseLink:
+    """Keeps one transport to the Muse VM open so a wake word only has to admit a call."""
+
+    def __init__(self, vm_id: str) -> None:
+        self.vm_id = vm_id
+        self._session: LinkSession | None = None
+        self._stop: asyncio.Event | None = None
+        self._task: asyncio.Task | None = None
+        self.node_id: str | None = None
+        tls.client_context()
+        # WebSocket debug logs include the Authorization header.
+        logging.getLogger("websockets").setLevel(logging.WARNING)
+
+    @property
+    def connected(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    async def ensure(self) -> LinkSession:
+        if self.connected and self._session is not None:
+            return self._session
+        await self.close()
+        state, pairing = config.pairing_state()
+        if state not in (config.VALID, config.INVALID) or not pairing or not pairing.get("access_token"):
+            raise ConnectionError("this host is not paired with Muse; run `musegadget pair`")
+        ident = identity.load_or_create()
+        self.node_id = ident.paired_node_id(pairing)
+        if self.node_id is None:
+            raise ConnectionError(config.NO_NODE_ID)
+        vms, status = await asyncio.wait_for(asyncio.to_thread(
+            muse_api.fetch_vms_with_status, pairing["access_token"],
+            muse_api.api_root(pairing.get("api_url_v2", ""))), muse_api.FETCH_TIMEOUT_S)
+        if status != 200:
+            raise ConnectionError(f"Muse VM lookup failed with HTTP {status}")
+        matches = [vm for vm in vms if muse_api.vm_session_id(vm) == self.vm_id]
+        if len(matches) != 1:
+            raise ValueError("MUSE_VM_ID must match exactly one leased VM")
+        owner = config.pairing_owner(pairing)
+        session = LinkSession(
+            noise_host=server_hosts.noise_host(pairing.get("noise_host")),
+            vm_id=self.vm_id, vm_auth_token=matches[0]["vm_auth_token"], app_id="hatch-web",
+            register_device=False,
+            device=DeviceDescription(self.node_id, "Echo Dot", __version__, {}),
+            run_command=lambda *unused: {"ok": False, "error": "unsupported command"},
+            owner_guard=lambda: config.pairing_is(owner),
+        )
+        self._stop = asyncio.Event()
+        self._task = asyncio.create_task(session.run(self._stop))
+        await session.wait_transport_ready(TRANSPORT_READY_TIMEOUT_S)
+        self._session = session
+        log.info("Muse transport ready")
+        return session
+
+    def new_call(self, session: LinkSession, *, on_event, follow_up_seconds: float,
+                 max_call_seconds: float) -> VoiceCall:
+        return VoiceCall(session, device_id=self.node_id, half_duplex=True,
+                         idle_timeout=follow_up_seconds, overall_timeout=max_call_seconds,
+                         speech_timeout=WAKE_SPEECH_TIMEOUT, on_event=on_event)
+
+    async def close(self) -> None:
+        if self._stop is not None:
+            self._stop.set()
+        if self._task is not None:
+            try:
+                await asyncio.wait_for(self._task, 3)
+            except Exception:
+                self._task.cancel()
+                await asyncio.gather(self._task, return_exceptions=True)
+        self._session = self._task = self._stop = None
