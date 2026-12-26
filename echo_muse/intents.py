@@ -73,7 +73,7 @@ NUMBERS = {
     "veintitres": 23, "veinticuatro": 24, "veinticinco": 25, "veintiseis": 26, "veintisiete": 27, "veintiocho": 28,
     "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "noventa": 90,
 }
-SNOOZE_PHRASES = (*SNOOZE_VERBS, "minutos", "minuto", "mas", "media", "hora", "horas", "y", *NUMBERS)
+SNOOZE_PHRASES = (*(SNOOZE_VERBS - {"pospon"}), "minutos", "minuto", "mas", "media", "hora", "horas", "y", *NUMBERS)
 
 
 def snooze_minutes(text: str) -> int | None:
