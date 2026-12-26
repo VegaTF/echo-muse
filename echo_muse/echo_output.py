@@ -19,8 +19,10 @@ class EchoOutput:
     output_latency = ECHO_OUTPUT_LATENCY
     input_latency = 0.05
 
-    def __init__(self, writer: asyncio.StreamWriter) -> None:
+    def __init__(self, writer: asyncio.StreamWriter, on_start=None, on_stop=None) -> None:
         self._writer = writer
+        self._on_start = on_start  # the Echo's light follows its playback: the caller tracks it
+        self._on_stop = on_stop
         self._clock = PlaybackClock()
         self._streaming = False
         self._last_write = 0.0
@@ -33,6 +35,8 @@ class EchoOutput:
         if not self._streaming:
             self._send("audio-start", {"rate": MUSE_RATE, "width": 2, "channels": 1})
             self._streaming = True
+            if self._on_start is not None:
+                self._on_start()
         self._send("audio-chunk", {"rate": MUSE_RATE, "width": 2, "channels": 1}, pcm)
         self._clock.add(len(pcm))
         self._last_write = time.monotonic()
@@ -62,6 +66,8 @@ class EchoOutput:
         if self._streaming:
             self._send("audio-stop")
             self._streaming = False
+            if self._on_stop is not None:
+                self._on_stop()
         self._clock.reset()
 
     def _send(self, event_type: str, data: dict | None = None, payload: bytes = b"") -> None:

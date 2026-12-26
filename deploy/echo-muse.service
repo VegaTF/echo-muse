@@ -4,6 +4,7 @@ After=network-online.target musegadget.service
 Wants=network-online.target
 
 [Service]
+RuntimeDirectory=echo-muse
 # Root: the Muse pairing credentials in /var/lib/musegadget are readable only by root.
 ExecStart=@PYTHON@ @ROOT@/run.py
 EnvironmentFile=/etc/echo-muse/echo-muse.conf

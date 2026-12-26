@@ -48,8 +48,8 @@ def speech_clip(text: str) -> bytes:
     return out.tobytes()
 
 
-def room_noise(byte_count: int) -> bytes:
-    return array.array("h", (random.randint(-60, 60) for _ in range(byte_count // 2))).tobytes()
+def room_noise(byte_count: int, level: int = 60) -> bytes:
+    return array.array("h", (random.randint(-level, level) for _ in range(byte_count // 2))).tobytes()
 
 
 class FakeEcho:
@@ -68,6 +68,7 @@ class FakeEcho:
         self.server = None
         self.port = 0
         self.t0 = time.monotonic()
+        self.noise_level = 60  # a TV or music: loud enough to look like voice
 
     def now(self) -> float:
         return round(time.monotonic() - self.t0, 2)
@@ -142,7 +143,7 @@ class FakeEcho:
                 chunk = bytes(self._speech[:CHUNK_BYTES]).ljust(CHUNK_BYTES, b"\0")
                 del self._speech[:CHUNK_BYTES]
             else:
-                chunk = room_noise(CHUNK_BYTES)
+                chunk = room_noise(CHUNK_BYTES, self.noise_level)
             writer.write(encode_event("audio-chunk", {"rate": 16000, "width": 2, "channels": 1}, chunk))
             await writer.drain()
             sent += 1
@@ -162,13 +163,14 @@ class FakeMuse:
     """Stands in for MuseLink: each user turn gets the next scripted Reply."""
 
     replies: list[Reply] = field(default_factory=list)
+    deaf: bool = False  # hears voice in the noise but never takes a request, as a server VAD can
     calls: list["FakeCall"] = field(default_factory=list)
 
     async def ensure(self):
         return object()
 
     def new_call(self, session, *, on_event, follow_up_seconds, max_call_seconds):
-        call = FakeCall(self.replies, on_event, idle_timeout=follow_up_seconds)
+        call = FakeCall(self.replies, on_event, idle_timeout=follow_up_seconds, deaf=self.deaf)
         self.calls.append(call)
         return call
 
@@ -181,7 +183,8 @@ class FakeCall:
     END_SILENCE = 0.6
     SPEECH_TIMEOUT = 5.0
 
-    def __init__(self, replies, on_event, idle_timeout) -> None:
+    def __init__(self, replies, on_event, idle_timeout, deaf=False) -> None:
+        self.deaf = deaf
         self.replies = replies
         self.on_event = on_event
         self.idle_timeout = idle_timeout
@@ -213,6 +216,8 @@ class FakeCall:
         responding: asyncio.Task | None = None
         frame_seconds = FRAME_BYTES / 2 / 24000
         async for frame in source:
+            if self.deaf:
+                continue
             busy = responding is not None and not responding.done()
             if not busy and not self._speaking:
                 if rms(frame) > self.SPEECH_RMS:

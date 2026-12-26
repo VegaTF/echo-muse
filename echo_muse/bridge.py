@@ -28,8 +28,14 @@ PING_TIMEOUT_SECONDS = 5
 CALL_IDLE_BACKSTOP_SECONDS = 30
 # While this file exists, idle speech is saved as WAV clips: real recordings to train the wake word with.
 RECORDING_FLAG = Path("/run/echo-muse/record")
+# Creating this file acts as a wake word: lets a turn be checked on the real Echo without speaking.
+WAKE_FLAG = Path("/run/echo-muse/wake")
+# 16 kHz PCM here replaces the microphone right after that wake: a scripted request on the real Echo.
+INJECT_FILE = Path("/run/echo-muse/inject.pcm")
 RECORDINGS_DIR = Path(__file__).resolve().parents[1] / "recordings"
-CHIME_SECONDS = 0.6  # the sound plus the Echo's playback latency
+CHIME_SECONDS = 0.6
+# The longest the speaker listens without Muse starting to work on a request.
+LISTEN_MAX_SECONDS = 15  # the sound plus the Echo's playback latency
 # 10 s of microphone audio at most while Muse admits the call.
 MIC_QUEUE_CHUNKS = 400
 
@@ -40,13 +46,15 @@ class Turn:
     def __init__(self, writer: asyncio.StreamWriter) -> None:
         self.writer = writer
         self.state = TurnState()
-        self.output = EchoOutput(writer)
+        self.output = EchoOutput(writer, on_start=self._playback_started, on_stop=self._playback_stopped)
         self.mic: asyncio.Queue = asyncio.Queue(maxsize=MIC_QUEUE_CHUNKS)
         self.upsampler = Upsampler16To24()
         self.segmenter = UtteranceSegmenter()
         self.call = None
         self.task: asyncio.Task | None = None
         self.deadline: float | None = None  # when to close if nobody speaks
+        self.window = 0.0                   # seconds of silence the current listening allows
+        self.listening_since: float | None = None
         self.ring = "listening"             # what the Echo's light shows: listening, thinking or speaking
 
     @property
@@ -57,9 +65,34 @@ class Turn:
         if not self.writer.is_closing():
             self.writer.write(encode_event(event_type, data))
 
+    def _playback_started(self) -> None:
+        self.ring = "speaking"
+
+    def _playback_stopped(self) -> None:
+        # A ring set during the reply (duplex) survives its end; otherwise the Echo goes dark.
+        if self.ring == "speaking":
+            self.ring = "idle"
+
+    def listen(self, window: float) -> None:
+        """Wait for the user: close after this much silence, and after LISTEN_MAX_SECONDS whatever happens."""
+        now = time.monotonic()
+        self.window, self.deadline = window, now + window
+        if self.listening_since is None:
+            self.listening_since = now
+
+    def hold(self) -> None:
+        """Muse has the turn (working or speaking): no silence limit."""
+        self.deadline = self.listening_since = None
+
+    def heard_voice(self) -> None:
+        # Noise looks like voice too, so voice only postpones the close; Muse working is what holds the turn.
+        if self.deadline is not None and not self.state.closing:
+            self.deadline = max(self.deadline, time.monotonic() + self.window)
+
     def show_listening(self) -> None:
         # Sent while a reply still plays (duplex) this lights the ring with no wake sound.
         if self.ring != "listening":
+            log.info("ring: %s -> listening", self.ring)
             self.send("detection", {"name": "wake_word"})
             self.ring = "listening"
 
@@ -67,6 +100,7 @@ class Turn:
         if self.ring == "thinking":
             return
         self.show_listening()
+        log.info("ring: listening -> thinking")
         self.send("voice-stopped")
         self.ring = "thinking"
 
@@ -91,6 +125,7 @@ class Bridge:
         self.activity = VoiceActivity()
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
+        self.injected = bytearray()
         self.commands = CommandRecognizer()
 
     # --- the Echo link -------------------------------------------------------------------------
@@ -145,6 +180,8 @@ class Bridge:
     # --- the microphone ------------------------------------------------------------------------
 
     def _on_microphone(self, pcm16k: bytes, writer: asyncio.StreamWriter) -> None:
+        if self.injected:
+            pcm16k, self.injected[:len(pcm16k)] = bytes(self.injected[:len(pcm16k)]).ljust(len(pcm16k), b"\0"), b""
         turn = self.turn if self.turn is not None and self.turn.active else None
         if turn is None:
             self.activity.learn_background(pcm16k)
@@ -156,8 +193,8 @@ class Bridge:
         if turn.state.speaking and self._heard_wake_word(pcm16k):
             asyncio.create_task(self._interrupt(turn, keep_listening=True))
             return
-        if speech and turn.deadline is not None and not turn.state.closing:
-            turn.deadline = None  # the user has started talking: Muse decides when they finish
+        if speech:
+            turn.heard_voice()
         utterance = turn.segmenter.feed(pcm16k, speech)
         if utterance is not None:
             asyncio.create_task(self._handle_utterance(turn, utterance))
@@ -179,6 +216,13 @@ class Bridge:
         log.info("recorded %s", path.name)
 
     def _heard_wake_word(self, pcm16k: bytes) -> bool:
+        if WAKE_FLAG.exists():
+            WAKE_FLAG.unlink(missing_ok=True)
+            log.info("wake from %s", WAKE_FLAG)
+            if INJECT_FILE.exists():
+                self.injected += INJECT_FILE.read_bytes()
+                INJECT_FILE.unlink()
+            return True
         if not self.detector.feed(pcm16k):
             return False
         self.detector.reset()
@@ -201,7 +245,7 @@ class Bridge:
         elif intent is Intent.CONVERSATION:
             turn.state.start_conversation()
             if turn.deadline is not None:  # heard late, after the follow-up window had started
-                turn.deadline = time.monotonic() + self.settings.conversation_seconds
+                turn.listen(self.settings.conversation_seconds)
 
     async def _interrupt(self, turn: Turn, *, keep_listening: bool) -> None:
         """Cut Muse off: the wake word mid-reply asks something new, a stop word ends the turn."""
@@ -218,7 +262,7 @@ class Bridge:
             except Exception as error:
                 log.warning("barge-in failed (%s)", type(error).__name__)
         if keep_listening:
-            turn.deadline = None
+            turn.listen(self.settings.follow_up_seconds)
         else:
             turn.state.close()
             turn.deadline = time.monotonic()
@@ -228,7 +272,7 @@ class Bridge:
     def _start_turn(self, writer: asyncio.StreamWriter) -> None:
         turn = Turn(writer)
         turn.send("detection", {"name": "wake_word"})
-        turn.deadline = time.monotonic() + self.settings.follow_up_seconds  # nothing said: close
+        turn.listen(self.settings.follow_up_seconds)
         self.turn = turn
         turn.task = asyncio.create_task(self._run_turn(turn))
 
@@ -238,7 +282,7 @@ class Bridge:
             return
         decision = turn.state.next()
         if decision is Next.WAIT:
-            turn.deadline = None
+            turn.hold()
             if turn.state.working and not turn.state.speaking:
                 turn.show_thinking()  # keep the ring lit while Muse looks something up
         elif decision is Next.END:
@@ -246,22 +290,22 @@ class Bridge:
         elif turn.deadline is None:
             window = (self.settings.conversation_seconds if turn.state.conversation
                       else self.settings.follow_up_seconds)
-            turn.deadline = time.monotonic() + window
+            turn.listen(window)
             turn.show_listening()
 
     def _on_muse_event(self, turn: Turn, event) -> None:
         if isinstance(event, ResponseStarted):
             turn.state.reply_started()
-            turn.deadline = None
-            turn.show_thinking()  # then speaking once the audio starts
-            turn.ring = "speaking"
+            turn.hold()
+            if turn.ring != "speaking":  # back to back with the last reply: it is still on the ring
+                turn.show_thinking()  # then speaking once the audio starts
         elif isinstance(event, TranscriptDone):
             turn.state.reply_text(event.text)
         elif isinstance(event, Working):
             log.info("Muse %s", "working" if event.working else "done working")
             turn.state.working_changed(event.working)
             if event.working:
-                turn.deadline = None
+                turn.hold()
                 if not turn.state.speaking:
                     turn.show_thinking()
             else:
@@ -301,7 +345,10 @@ class Bridge:
 
     async def _until_closed(self, turn: Turn, running: asyncio.Task) -> str:
         while not running.done():
-            if turn.deadline is not None and time.monotonic() >= turn.deadline:
+            now = time.monotonic()
+            if turn.listening_since is not None and now - turn.listening_since >= LISTEN_MAX_SECONDS:
+                turn.deadline = now  # voice-like noise for this long without Muse taking it up: give up
+            if turn.deadline is not None and now >= turn.deadline:
                 running.cancel()  # VoiceCall still sends its end-call while cancelled
                 await asyncio.gather(running, return_exceptions=True)
                 return "closed" if turn.state.closing else "turn_done"

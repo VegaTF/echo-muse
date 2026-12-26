@@ -73,6 +73,23 @@ async def silence_after_wake(s: Scenario) -> None:
     s.check_clean_close()
 
 
+async def noise_after_wake(s: Scenario) -> None:
+    s.muse.deaf = True
+    s.echo.noise_level = 4000
+    await s.wake()
+    closed = await s.until_closed(20)
+    s.check(closed is not None and closed <= 16, f"noise alone must not keep it listening, closed at {closed}")
+    s.check_clean_close()
+
+
+async def quiet_after_wake_muse_hears_something(s: Scenario) -> None:
+    s.muse.deaf = True
+    await s.wake()
+    closed = await s.until_closed(9)
+    s.check(closed is not None and closed <= 6.5, f"should close ~5 s after the wake word, closed at {closed}")
+    s.check_clean_close()
+
+
 async def single_question(s: Scenario) -> None:
     await s.wake("¿Qué hora es?")
     closed = await s.until_closed(12)
@@ -114,6 +131,7 @@ async def working_keeps_turn_open(s: Scenario) -> None:
             f"ring should show thinking while Muse works, is {s.echo.state}")
     closed = await s.until_closed(15)
     s.check(s.muse.calls[0].turns == ["El lunes a las ocho."], f"turns {s.muse.calls[0].turns}")
+    s.check(s.echo.wake_sounds == 1, f"no wake sound between the filler and the answer, heard {s.echo.wake_sounds}")
     s.check(closed is not None, "should close after the answer")
     s.check_clean_close()
 
@@ -177,6 +195,14 @@ async def stop_while_working(s: Scenario) -> None:
     s.check_clean_close()
 
 
+async def filler_then_answer_back_to_back(s: Scenario) -> None:
+    await s.wake("¿Cuál es mi próximo turno?")
+    closed = await s.until_closed(15)
+    s.check(s.echo.wake_sounds == 1, f"no wake sound between two replies, heard {s.echo.wake_sounds}")
+    s.check(closed is not None, "should close after the answer")
+    s.check_clean_close()
+
+
 async def wake_word_barges_in(s: Scenario) -> None:
     await s.wake("Cuéntame un cuento")
     for _ in range(60):
@@ -213,6 +239,8 @@ async def echo_restarts(s: Scenario) -> None:
 
 SCENARIOS = {
     "silence_after_wake": ([], silence_after_wake),
+    "noise_after_wake": ([], noise_after_wake),
+    "quiet_after_wake_muse_hears_something": ([], quiet_after_wake_muse_hears_something),
     "single_question": ([Reply("Son las cinco.")], single_question),
     "question_back_waits_then_closes": ([Reply("¿A qué hora?")], question_back_waits_then_closes),
     "answer_to_question_back": ([Reply("¿A qué hora?"), Reply("Alarma a las siete.")], answer_to_question_back),
@@ -222,6 +250,7 @@ SCENARIOS = {
     "stop_word_cuts_reply": ([Reply("Había una vez...", seconds=15)], stop_word_cuts_reply),
     "sentence_with_para_does_not_stop": ([Reply("¿A qué hora?"), Reply("Alarma a las siete.")], sentence_with_para_does_not_stop),
     "stop_while_working": ([Reply("El lunes a las ocho.", filler="Lo miro.", work_before=8)], stop_while_working),
+    "filler_then_answer_back_to_back": ([Reply("El lunes a las ocho.", filler="Lo miro.", work_before=0)], filler_then_answer_back_to_back),
     "wake_word_barges_in": ([Reply("Había una vez...", seconds=15), Reply("Son las cinco.")], wake_word_barges_in),
     "echo_drops_mid_reply": ([Reply("Había una vez...", seconds=15)], echo_drops_mid_reply),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),
