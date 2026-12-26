@@ -2,6 +2,7 @@
 import asyncio
 
 from echo_muse.false_wakes import FalseWakeLog
+from echo_muse.media import Music
 import json
 import logging
 import sys
@@ -449,6 +450,55 @@ async def bluetooth_pairing_by_voice(s: Scenario) -> None:
     s.check(len(started) == 1, f"pairing ran {len(started)} times")
 
 
+class FakeButtons:
+    def __init__(self):
+        self.presses = []
+
+    async def output_running(self):
+        return False
+
+    async def press_action(self, times):
+        self.presses.append(times)
+
+
+def music_playing(s: Scenario) -> FakeButtons:
+    buttons = FakeButtons()
+    s.bridge.music = Music(buttons)
+    s.bridge.music.state = "playing"
+    return buttons
+
+
+async def para_pauses_the_music(s: Scenario) -> None:
+    buttons = music_playing(s)
+    await s.wake("Para")
+    s.check(await s.until_closed(6) is not None, "the call did not close")
+    await asyncio.sleep(0.5)
+    s.check(buttons.presses == [1], f"presses {buttons.presses}")
+    s.check(s.bridge.music.state == "paused", s.bridge.music.state)
+    await s.wake("Continúa")
+    await s.until_closed(6)
+    await asyncio.sleep(0.5)
+    s.check(buttons.presses == [1, 1], f"presses {buttons.presses}")
+
+
+async def next_song_by_voice(s: Scenario) -> None:
+    buttons = music_playing(s)
+    await s.wake("Siguiente canción")
+    await s.until_closed(6)
+    await asyncio.sleep(0.5)
+    s.check(buttons.presses == [2], f"presses {buttons.presses}")
+
+
+async def music_words_without_music_go_to_muse(s: Scenario) -> None:
+    buttons = FakeButtons()
+    s.bridge.music = Music(buttons)
+    await s.wake("Siguiente")
+    await asyncio.sleep(1.5)
+    s.check(buttons.presses == [], "pressed with no music")
+    s.check(s.bridge.turn is not None and s.bridge.turn.active, "the call closed")
+    await s.until_closed(20)
+
+
 SCENARIOS = {
     "silence_after_wake": ([], silence_after_wake),
     "long_talk_is_never_cut": ([], long_talk_is_never_cut),
@@ -481,6 +531,9 @@ SCENARIOS = {
     "ringing_alarm_snoozed_by_voice": ([], ringing_alarm_snoozed_by_voice),
     "wake_word_then_snooze": ([], wake_word_then_snooze),
     "bluetooth_pairing_by_voice": ([Reply("Vale.")], bluetooth_pairing_by_voice),
+    "para_pauses_the_music": ([Reply("Vale.")], para_pauses_the_music),
+    "next_song_by_voice": ([Reply("Vale.")], next_song_by_voice),
+    "music_words_without_music_go_to_muse": ([Reply("¿Siguiente qué?")], music_words_without_music_go_to_muse),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),
 }
 

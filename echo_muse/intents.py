@@ -12,6 +12,10 @@ class Intent(Enum):
     LOUDER = "louder"
     QUIETER = "quieter"
     PAIRING = "pairing"            # open Bluetooth pairing for a phone
+    MEDIA_PAUSE = "media_pause"    # music from a phone: only while some plays (see Bridge.music)
+    MEDIA_RESUME = "media_resume"
+    MEDIA_NEXT = "media_next"
+    MEDIA_PREVIOUS = "media_previous"
 
 
 # Only short utterances count: Muse's own speech leaking into the microphone is long.
@@ -33,8 +37,15 @@ CONVERSATION_CUES = {"vamos", "rato", "quiero", "modo", "contigo", "un", "poco"}
 CONVERSATION_ALONE = {"hablemos", "charlemos"}
 # "activa el bluetooth", "modo emparejamiento", "empareja el móvil"
 PAIRING_WORDS = {"bluetooth", "blutuz", "emparejamiento", "empareja", "emparejar"}
-PAIRING_PHRASES = ("activa el bluetooth", "pon el bluetooth", "conecta el bluetooth", "activa el blutuz",
+PAIRING_PHRASES = ("activa el bluetooth", "pon el bluetooth", "conecta el bluetooth",
                    "modo emparejamiento", "empareja el movil", "emparejar el movil")
+# "pasa" is left out: the recognizer mixes it up with "pausa".
+MEDIA_PHRASES = {
+    Intent.MEDIA_PAUSE: {"pausa", "pon pausa", "para la musica", "pausa la musica", "pausa la cancion"},
+    Intent.MEDIA_RESUME: {"continua", "reanuda", "quita la pausa", "sigue", "pon la musica", "play"},
+    Intent.MEDIA_NEXT: {"siguiente", "siguiente cancion", "otra cancion", "salta", "salta la cancion"},
+    Intent.MEDIA_PREVIOUS: {"anterior", "cancion anterior", "la anterior"},
+}
 # Every word the recognizer may need for these.
 CONVERSATION_PHRASES = tuple(sorted(CONVERSATION_VERBS | CONVERSATION_CUES | {"a"}))
 
@@ -56,6 +67,9 @@ def classify(text: str) -> Intent:
         return Intent.NONE
     if words & PAIRING_WORDS and words <= {w for p in PAIRING_PHRASES for w in p.split()}:
         return Intent.PAIRING
+    for intent, phrases in MEDIA_PHRASES.items():
+        if phrase in phrases:
+            return intent
     if phrase in LOUDER_PHRASES:
         return Intent.LOUDER
     if phrase in QUIETER_PHRASES:

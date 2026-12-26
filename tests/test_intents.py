@@ -66,5 +66,22 @@ class PairingIntentTest(unittest.TestCase):
         self.assertIs(classify("el bluetooth del coche no va"), Intent.NONE)
 
 
+
+class MediaIntentTest(unittest.TestCase):
+    def test_music_controls(self):
+        cases = {
+            Intent.MEDIA_PAUSE: ("pausa", "pon pausa", "para la música"),
+            Intent.MEDIA_RESUME: ("continúa", "quita la pausa", "reanuda", "sigue"),
+            Intent.MEDIA_NEXT: ("siguiente", "siguiente canción", "otra canción", "salta la canción"),
+            Intent.MEDIA_PREVIOUS: ("anterior", "canción anterior"),
+        }
+        for intent, phrases in cases.items():
+            for said in phrases:
+                self.assertIs(classify(said), intent, said)
+
+    def test_para_alone_is_still_stop(self):
+        self.assertIs(classify("para"), Intent.STOP)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,12 +1,11 @@
 """The Echo's volume, stepped with its own volume buttons (pressed over adb, as root on the Echo)."""
 import logging
 
-from .echo_shell import adb
+from .echo_shell import BUTTONS, adb
 
 log = logging.getLogger(__name__)
 
 KEY_VOLUME_DOWN, KEY_VOLUME_UP = 114, 115
-BUTTONS = "/dev/input/event3"  # gpio-keys on the Echo Dot 4
 MAX_STEPS = 10
 
 

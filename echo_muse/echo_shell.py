@@ -6,6 +6,8 @@ ADB_TIMEOUT_SECONDS = 15
 HASSMIC_DIR = "/data/local/hassmic"
 CONF = f"{HASSMIC_DIR}/hassmic.conf"
 SAVED_CONF = f"{CONF}.wyoming"  # the normal configuration while pairing runs on ESPHome
+BUTTONS = "/dev/input/event3"  # gpio-keys on the Echo Dot 4
+KEY_ACTION = 138               # the action button (KEY_HELP)
 RESTART_HASSMIC = "kill -TERM $(pidof hassmic); sleep 3; setprop ctl.restart hassmic"
 
 
@@ -38,6 +40,15 @@ class EchoShell:
         output = await self.run(f"if [ -f {SAVED_CONF} ]; then mv {SAVED_CONF} {CONF} && {RESTART_HASSMIC}; "
                                 f"echo restored; fi")
         return "restored" in output
+
+    async def output_running(self) -> bool:
+        output = await self.run("cat /proc/asound/card0/pcm*p/sub0/status")
+        return "RUNNING" in output
+
+    async def press_action(self, times: int) -> None:
+        press = f"sendevent {BUTTONS} 1 {KEY_ACTION} 1; sendevent {BUTTONS} 0 0 0; " \
+                f"sendevent {BUTTONS} 1 {KEY_ACTION} 0; sendevent {BUTTONS} 0 0 0; sleep 0.12; "
+        await self.run(press * times)
 
     async def log_lines(self) -> int:
         return int((await self.run(f"wc -l < {HASSMIC_DIR}/boot.log")).strip() or 0)

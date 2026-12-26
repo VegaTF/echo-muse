@@ -27,6 +27,7 @@ from .false_wakes import FalseWakeLog, PreRoll
 from .health import Health, command_notifier
 from .bluetooth import EsphomeSwitch, Pairing
 from .echo_shell import EchoShell
+from .media import LOOK_SECONDS, Music
 
 WAKE_RETRY_SECONDS = 8
 HEALTH_CHECK_SECONDS = 30
@@ -150,6 +151,8 @@ class Bridge:
         self.pre_roll = PreRoll()
         self.health = Health(command_notifier(settings.notify_command))
         self.pairing: asyncio.Task | None = None
+        self.music = Music(EchoShell(settings.echo_adb))
+        self._quiet_since = time.monotonic()  # when the speaker's own last sound ended
         self.make_pairing = lambda: Pairing(EchoShell(settings.echo_adb), EsphomeSwitch(settings.echo_host))
         self.false_wakes = FalseWakeLog(settings.state_dir / "false-wakes") if settings.save_false_wakes else None
         self.injected = bytearray()
@@ -171,7 +174,7 @@ class Bridge:
     async def serve_forever(self) -> None:
         background = [asyncio.create_task(job) for job in (
             self.announcer.run(), self.announcer.watch_alarms(), self.control.serve(), self.phrases.get(FAILURE_PHRASE),
-            self._watch_health(), self._restore_echo_protocol())]
+            self._watch_health(), self._restore_echo_protocol(), self._watch_music())]
         try:
             await self._keep_echo_link()
         finally:
@@ -210,6 +213,45 @@ class Bridge:
             await asyncio.gather(turn.task, return_exceptions=True)  # its closing sound first
         result = await self.make_pairing().run()
         log.info("Bluetooth pairing: %s", result)
+
+    async def _watch_music(self) -> None:
+        if not self.settings.echo_adb:
+            return
+        while True:
+            await asyncio.sleep(LOOK_SECONDS)
+            busy = self.turn_active() or self.announcer.ringing or not self.announcer.queue.empty()
+            if busy or self.writer is None:
+                self._quiet_since = time.monotonic()
+            elif time.monotonic() - self._quiet_since > LOOK_SECONDS:  # the closing sound is over
+                try:
+                    await self.music.look()
+                except (OSError, asyncio.TimeoutError) as error:
+                    log.debug("could not look at the music: %s", error)
+
+    async def _control_music(self, turn: Turn, intent: Intent) -> None:
+        """Ends the call, then presses the button once the closing sound has played."""
+        await self._interrupt(turn, keep_listening=False)
+        if turn.task is not None:
+            await asyncio.gather(turn.task, return_exceptions=True)
+        control = {Intent.STOP: self.music.pause, Intent.MEDIA_PAUSE: self.music.pause,
+                   Intent.MEDIA_RESUME: self.music.resume, Intent.MEDIA_NEXT: self.music.next,
+                   Intent.MEDIA_PREVIOUS: self.music.previous}[intent]
+        try:
+            await control()
+        except (OSError, asyncio.TimeoutError) as error:
+            log.warning("music control failed: %s", error)
+
+    def _music_answers(self, turn: Turn, intent: Intent) -> bool:
+        """Music words are the speaker's only while music plays (or was paused by voice); "para" pauses it only
+        before Muse said anything, as "Alexa, para" does."""
+        state = self.music.state
+        if intent is Intent.STOP:
+            return state == "playing" and not turn.state.last_reply and not turn.state.speaking
+        if intent is Intent.MEDIA_RESUME:
+            return state == "paused"
+        if intent in (Intent.MEDIA_PAUSE, Intent.MEDIA_NEXT, Intent.MEDIA_PREVIOUS):
+            return state != "none"
+        return False
 
     async def _watch_health(self) -> None:
         self.health.echo_down(time.monotonic())  # until the first connection
@@ -353,6 +395,13 @@ class Bridge:
         if text:
             log.info("heard %r -> %s", text, intent.value)
         if intent is Intent.NONE or not turn.active:
+            return
+        if self._music_answers(turn, intent):
+            log.info("speaker command: %s (music)", intent.value)
+            await self._control_music(turn, intent)
+            return
+        if intent.value.startswith("media_"):
+            log.info("no music playing: %r left to Muse", text)
             return
         log.info("speaker command: %s", intent.value)
         if intent is Intent.STOP:
