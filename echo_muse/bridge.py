@@ -22,6 +22,10 @@ from .intents import Intent, classify
 from .muse import MuseLink
 from .commands import CommandRecognizer
 from .stt import UtteranceSegmenter
+from .wake_gate import WakeGate
+from .false_wakes import FalseWakeLog, PreRoll
+
+WAKE_RETRY_SECONDS = 8
 from .turn import Next, TurnState
 from .wyoming import encode_event, read_event
 
@@ -63,6 +67,7 @@ class Turn:
         self.deadline: float | None = None  # when to close if nobody speaks
         self.window = 0.0                   # seconds of silence the current listening allows
         self.last_voice: float | None = None
+        self.wake_audio = b""
         self.ring = "listening"             # what the Echo's light shows: listening, thinking or speaking
 
     @property
@@ -133,6 +138,11 @@ class Bridge:
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
         self.ring_commands = None
+        self.wake_gate = WakeGate()
+        self._forced_wake = False  # the test hook's wake skips the gate
+        self._wake_ignored_at = float("-inf")
+        self.pre_roll = PreRoll()
+        self.false_wakes = FalseWakeLog(settings.state_dir / "false-wakes") if settings.save_false_wakes else None
         self.injected = bytearray()
         self.writer: asyncio.StreamWriter | None = None
         self.phrases = PhraseCache()
@@ -220,8 +230,16 @@ class Bridge:
             self.ring_commands = None
             self.activity.learn_background(pcm16k)
             self._maybe_record(pcm16k)
+            self.wake_gate.feed(self.activity.is_speech(pcm16k), len(pcm16k) / 32000)
+            self.pre_roll.feed(pcm16k)
             if self._heard_wake_word(pcm16k):
-                self._start_turn(writer)
+                # Said again right after being ignored, it is a call over a noisy room (a TV), not chat.
+                repeated = time.monotonic() - self._wake_ignored_at < WAKE_RETRY_SECONDS
+                if self.wake_gate.allows() or self._forced_wake or repeated:
+                    self._start_turn(writer)
+                else:
+                    self._wake_ignored_at = time.monotonic()
+                    log.info("wake word ignored: said in the middle of talking")
             return
         speech = self.activity.is_speech(pcm16k)
         if turn.state.speaking and self._heard_wake_word(pcm16k):
@@ -265,10 +283,12 @@ class Bridge:
         if WAKE_FLAG.exists():
             WAKE_FLAG.unlink(missing_ok=True)
             log.info("wake from %s", WAKE_FLAG)
+            self._forced_wake = True
             if INJECT_FILE.exists():
                 self.injected += INJECT_FILE.read_bytes()
                 INJECT_FILE.unlink()
             return True
+        self._forced_wake = False
         if not self.detector.feed(pcm16k):
             return False
         self.detector.reset()
@@ -324,6 +344,7 @@ class Bridge:
     def _start_turn(self, writer: asyncio.StreamWriter) -> None:
         turn = Turn(writer)
         turn.commands = self.commands.stream()
+        turn.wake_audio = b"" if self._forced_wake else self.pre_roll.snapshot()
         turn.send("detection", {"name": "wake_word"})
         turn.listen(self.settings.follow_up_seconds)
         self.turn = turn
@@ -395,6 +416,15 @@ class Bridge:
             if reason != "echo_lost" and not turn.writer.is_closing():
                 await self._end_on_the_echo(turn, reason)
             log.info("turn ended: %s", reason)
+            self._keep_if_false_wake(turn)
+
+    def _keep_if_false_wake(self, turn: Turn) -> None:
+        """Nobody spoke after the wake word and Muse said nothing: most likely the detector misfired."""
+        if self.false_wakes is None or turn.last_voice is not None or turn.state.last_reply:
+            return
+        path = self.false_wakes.save(turn.wake_audio)
+        if path is not None:
+            log.info("kept a likely false wake: %s", path.name)
 
     async def _end_on_the_echo(self, turn: Turn, reason: str) -> None:
         # Under duplex the Echo treats any audio-stop as "the request goes on": only this error ends its turn,

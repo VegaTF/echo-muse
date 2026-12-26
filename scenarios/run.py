@@ -1,5 +1,7 @@
 """End-to-end scenarios of a turn, with a fake Echo and a fake Muse. Run: python -m scenarios.run [name...]"""
 import asyncio
+
+from echo_muse.false_wakes import FalseWakeLog
 import json
 import logging
 import sys
@@ -9,6 +11,7 @@ from pathlib import Path
 
 from echo_muse.bridge import Bridge
 from echo_muse.config import PROJECT_ROOT, Settings
+from echo_muse.false_wakes import FalseWakeLog
 
 from .harness import FakeDetector, FakeEcho, FakeMuse, Reply
 
@@ -366,6 +369,45 @@ async def commands_heard_in_a_noisy_room(s: Scenario) -> None:
     s.check(changes == [2], f"volume changes {changes}")
 
 
+async def wake_word_mid_sentence_is_ignored(s: Scenario) -> None:
+    await s.say("Y entonces le dije a mi hermano que el lunes sin falta oye")  # the detector fires at its end
+    s.bridge.detector.armed = True
+    await asyncio.sleep(1.5)
+    s.check(s.bridge.turn is None, "a turn started from a wake word said mid-sentence")
+    await asyncio.sleep(10)
+    await s.wake("Qué hora es")  # after a pause it is a call again
+    s.check(await s.until_closed(15) is not None, "the call after the pause did not run")
+
+
+async def wake_word_said_twice_over_a_tv(s: Scenario) -> None:
+    s.echo.noise_level = 4000  # someone talking on the TV all the time
+    await asyncio.sleep(3)
+    s.bridge.detector.armed = True
+    await asyncio.sleep(1)
+    s.check(s.bridge.turn is None, "the first wake word over the TV should be taken for chat")
+    await asyncio.sleep(1.5)
+    s.bridge.detector.armed = True  # said again
+    await asyncio.sleep(1)
+    s.check(s.bridge.turn is not None and s.bridge.turn.active, "saying it again should call")
+    s.echo.noise_level = 60
+    await s.until_closed(20)
+
+
+async def false_wake_is_kept_for_training(s: Scenario) -> None:
+    s.bridge.false_wakes = FalseWakeLog(s.tmp / "false-wakes")
+    await asyncio.sleep(3)
+    await s.wake()  # the detector fires on the TV, nobody speaks
+    await s.until_closed(10)
+    await asyncio.sleep(0.5)
+    kept = list((s.tmp / "false-wakes").glob("*.wav"))
+    s.check(len(kept) == 1, f"{len(kept)} clips kept")
+    await s.wake("Qué hora es")  # a real call is not kept
+    await s.until_closed(15)
+    await asyncio.sleep(0.5)
+    kept = list((s.tmp / "false-wakes").glob("*.wav"))
+    s.check(len(kept) == 1, f"a real call was kept too ({len(kept)} clips)")
+
+
 SCENARIOS = {
     "silence_after_wake": ([], silence_after_wake),
     "long_talk_is_never_cut": ([], long_talk_is_never_cut),
@@ -392,6 +434,9 @@ SCENARIOS = {
     "announcement_respects_quiet_hours": ([], announcement_respects_quiet_hours),
     "volume_by_voice": ([Reply("Vale.")], volume_by_voice),
     "commands_heard_in_a_noisy_room": ([Reply("Vale.")], commands_heard_in_a_noisy_room),
+    "wake_word_mid_sentence_is_ignored": ([Reply("Las cinco.")], wake_word_mid_sentence_is_ignored),
+    "wake_word_said_twice_over_a_tv": ([Reply("Dime.")], wake_word_said_twice_over_a_tv),
+    "false_wake_is_kept_for_training": ([Reply("Las cinco.")], false_wake_is_kept_for_training),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),
 }
 
