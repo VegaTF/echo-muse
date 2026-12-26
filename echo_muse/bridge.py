@@ -53,7 +53,8 @@ class Turn:
         return self.task is not None and not self.task.done()
 
     def send(self, event_type: str, data: dict | None = None) -> None:
-        self.writer.write(encode_event(event_type, data))
+        if not self.writer.is_closing():
+            self.writer.write(encode_event(event_type, data))
 
     def show_listening(self) -> None:
         # Sent while a reply still plays (duplex) this lights the ring with no wake sound.
@@ -201,13 +202,18 @@ class Bridge:
             self._advance(turn)
         elif intent is Intent.CONVERSATION:
             turn.state.start_conversation()
+            if turn.deadline is not None:  # heard late, after the follow-up window had started
+                turn.deadline = time.monotonic() + self.settings.conversation_seconds
 
     async def _interrupt(self, turn: Turn, *, keep_listening: bool) -> None:
         """Cut Muse off: the wake word mid-reply asks something new, a stop word ends the turn."""
         if keep_listening:
             turn.show_listening()  # before the audio-stop: no wake sound over the cut
         turn.output.flush()
-        turn.state.reply_played()
+        if keep_listening:
+            turn.state.interrupted()
+        else:
+            turn.state.reply_played()
         if turn.call is not None:
             try:
                 await turn.call.barge_in()
@@ -277,7 +283,12 @@ class Bridge:
                                            follow_up_seconds=CALL_IDLE_BACKSTOP_SECONDS,
                                            max_call_seconds=self.settings.max_call_seconds)
             running = asyncio.create_task(turn.call.run(turn.frames(), turn.output, realtime_input=True))
-            reason = await self._until_closed(turn, running)
+            try:
+                reason = await self._until_closed(turn, running)
+            finally:
+                if not running.done():  # the Echo link went: end the call with it
+                    running.cancel()
+                    await asyncio.gather(running, return_exceptions=True)
         except Exception as error:
             log.exception("voice call failed: %s", type(error).__name__)
             await self.muse.close()

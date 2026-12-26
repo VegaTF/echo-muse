@@ -47,6 +47,15 @@ class TurnStateTest(unittest.TestCase):
         turn.reply_played()
         self.assertIs(turn.next(), Next.END)
 
+    def test_cutting_muse_off_waits_for_the_new_request(self):
+        turn = self.played("Había una vez un dragón.")
+        turn.interrupted()
+        self.assertIs(turn.next(), Next.FOLLOW_UP)
+        turn.reply_started()
+        turn.reply_text("Son las cinco.")
+        turn.reply_played()
+        self.assertIs(turn.next(), Next.END)
+
 
 if __name__ == "__main__":
     unittest.main()

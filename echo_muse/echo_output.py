@@ -65,4 +65,5 @@ class EchoOutput:
         self._clock.reset()
 
     def _send(self, event_type: str, data: dict | None = None, payload: bytes = b"") -> None:
-        self._writer.write(encode_event(event_type, data, payload))
+        if not self._writer.is_closing():  # the Echo link can go mid-reply
+            self._writer.write(encode_event(event_type, data, payload))

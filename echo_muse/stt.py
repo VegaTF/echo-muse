@@ -12,7 +12,7 @@ class UtteranceSegmenter:
 
     END_SILENCE_SECONDS = 0.6
     MAX_SECONDS = 8.0  # long enough for "oye, vamos a hablar de..."; longer speech is only for Muse
-    MIN_SPEECH_SECONDS = 0.25
+    MIN_SPEECH_SECONDS = 0.12  # a short "para" is only ~0.2 s above the voice threshold
 
     def __init__(self) -> None:
         self._buffer = bytearray()
