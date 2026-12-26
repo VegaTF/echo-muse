@@ -157,6 +157,26 @@ async def stop_word_cuts_reply(s: Scenario) -> None:
     s.check_clean_close()
 
 
+async def sentence_with_para_does_not_stop(s: Scenario) -> None:
+    await s.wake("Pon una alarma")
+    await asyncio.sleep(4.5)
+    await s.say("Para mañana a las siete")
+    await asyncio.sleep(1)
+    s.check(not s.bridge.turn.state.closing, "a request that starts with 'para' must not stop the turn")
+    closed = await s.until_closed(12)
+    s.check(s.muse.calls[0].turns == ["¿A qué hora?", "Alarma a las siete."], f"turns {s.muse.calls[0].turns}")
+    s.check_clean_close()
+
+
+async def stop_while_working(s: Scenario) -> None:
+    await s.wake("¿Cuál es mi próximo turno?")
+    await asyncio.sleep(3.5)
+    await s.say("Déjalo")
+    closed = await s.until_closed(6)
+    s.check(closed is not None, "'déjalo' while Muse looks something up should close")
+    s.check_clean_close()
+
+
 async def wake_word_barges_in(s: Scenario) -> None:
     await s.wake("Cuéntame un cuento")
     for _ in range(60):
@@ -200,6 +220,8 @@ SCENARIOS = {
     "conversation_mode": ([Reply("Claro, ¿de qué hablamos?"), Reply("Vaya, descansa luego.")], conversation_mode),
     "goodbye_closes": ([Reply("Claro, ¿de qué hablamos?"), Reply("De nada.", seconds=0.6)], goodbye_closes),
     "stop_word_cuts_reply": ([Reply("Había una vez...", seconds=15)], stop_word_cuts_reply),
+    "sentence_with_para_does_not_stop": ([Reply("¿A qué hora?"), Reply("Alarma a las siete.")], sentence_with_para_does_not_stop),
+    "stop_while_working": ([Reply("El lunes a las ocho.", filler="Lo miro.", work_before=8)], stop_while_working),
     "wake_word_barges_in": ([Reply("Había una vez...", seconds=15), Reply("Son las cinco.")], wake_word_barges_in),
     "echo_drops_mid_reply": ([Reply("Había una vez...", seconds=15)], echo_drops_mid_reply),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),

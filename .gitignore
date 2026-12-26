@@ -14,3 +14,4 @@ training/output/
 training/*.log
 recordings/
 scenarios/clips/
+models/

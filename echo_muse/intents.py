@@ -18,7 +18,11 @@ STOP_PHRASES = {"para", "parate", "callate", "cancela", "cancelar", "dejalo", "b
                 "vale para", "para ya", "oye para"}
 GOODBYE_PHRASES = {"gracias", "muchas gracias", "vale gracias", "ya esta", "nada mas", "eso es todo", "adios",
                    "hasta luego", "nada", "ya", "listo", "perfecto gracias", "vale ya esta"}
-CONVERSATION_PHRASES = ("vamos a hablar", "modo conversacion", "hablemos", "quiero hablar contigo",
+STOP_WORDS = {word for phrase in STOP_PHRASES for word in phrase.split()}
+GOODBYE_WORDS = {word for phrase in GOODBYE_PHRASES for word in phrase.split()}
+# A goodbye needs one of these: "vale" or "ya" alone may be an answer to Muse.
+GOODBYE_KEYWORDS = {"gracias", "adios", "luego", "esta", "listo", "todo", "mas"}
+CONVERSATION_PHRASES = ("vamos a hablar", "vamos hablar", "modo conversacion", "hablemos", "quiero hablar contigo",
                         "vamos a charlar", "charlemos")
 
 
@@ -36,8 +40,9 @@ def classify(text: str) -> Intent:
         return Intent.CONVERSATION
     if len(phrase.split()) > MAX_COMMAND_WORDS:
         return Intent.NONE
-    if phrase in STOP_PHRASES:
+    words = set(phrase.split())
+    if phrase in STOP_PHRASES or words <= STOP_WORDS - {"vale", "oye", "ya"}:
         return Intent.STOP
-    if phrase in GOODBYE_PHRASES:
+    if phrase in GOODBYE_PHRASES or (words <= GOODBYE_WORDS and words & GOODBYE_KEYWORDS):
         return Intent.GOODBYE
     return Intent.NONE

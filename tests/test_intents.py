@@ -9,7 +9,7 @@ class ClassifyTest(unittest.TestCase):
             self.assertIs(classify(text), Intent.STOP, text)
 
     def test_goodbyes(self):
-        for text in ("Gracias.", "Vale, ya está", "Nada más", "Adiós"):
+        for text in ("Gracias.", "Vale, ya está", "vale está", "Nada más", "Adiós", "gracias ya está"):
             self.assertIs(classify(text), Intent.GOODBYE, text)
 
     def test_conversation_mode(self):
@@ -20,6 +20,8 @@ class ClassifyTest(unittest.TestCase):
         self.assertIs(classify("¿Qué tengo mañana en el calendario?"), Intent.NONE)
         self.assertIs(classify("Para mañana necesito que me recuerdes llamar al banco"), Intent.NONE)
         self.assertIs(classify(""), Intent.NONE)
+        self.assertIs(classify("vale"), Intent.NONE)  # may answer a question of Muse's
+        self.assertIs(classify("para nada"), Intent.NONE)
 
 
 if __name__ == "__main__":

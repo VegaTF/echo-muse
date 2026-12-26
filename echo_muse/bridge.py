@@ -14,7 +14,8 @@ from .config import Settings
 from .echo_output import EchoOutput
 from .intents import Intent, classify
 from .muse import MuseLink
-from .stt import UtteranceSegmenter, transcribe
+from .commands import CommandRecognizer
+from .stt import UtteranceSegmenter
 from .turn import Next, TurnState
 from .wyoming import encode_event, read_event
 
@@ -90,6 +91,7 @@ class Bridge:
         self.activity = VoiceActivity()
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
+        self.commands = CommandRecognizer()
 
     # --- the Echo link -------------------------------------------------------------------------
 
@@ -185,11 +187,7 @@ class Bridge:
 
     async def _handle_utterance(self, turn: Turn, utterance: bytes) -> None:
         """Short phrases meant for the speaker itself: stop, goodbye, conversation mode."""
-        try:
-            text = await transcribe(utterance)
-        except OSError as error:
-            log.warning("local transcription unavailable (%s)", error)
-            return
+        text = await asyncio.to_thread(self.commands.recognise, utterance)
         intent = classify(text)
         log.info("heard %.1f s: %r -> %s", len(utterance) / 32000, text, intent.value)
         if intent is Intent.NONE or not turn.active:

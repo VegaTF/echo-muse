@@ -1,8 +1,6 @@
-"""Local speech to text (the Whisper container on this host, Wyoming protocol) and utterance cutting."""
-import asyncio
+"""Cuts the microphone stream into utterances for the command recognizer."""
 
 from .audio import ECHO_RATE
-from .wyoming import encode_event, read_event
 
 BYTES_PER_SECOND = ECHO_RATE * 2
 
@@ -41,21 +39,3 @@ class UtteranceSegmenter:
     def reset(self) -> None:
         self._buffer.clear()
         self._speech_bytes = self._silence_bytes = 0
-
-
-async def transcribe(pcm16k: bytes, host: str = "127.0.0.1", port: int = 10300, language: str = "es") -> str:
-    reader, writer = await asyncio.open_connection(host, port)
-    try:
-        audio = {"rate": ECHO_RATE, "width": 2, "channels": 1}
-        writer.write(encode_event("transcribe", {"language": language}))
-        writer.write(encode_event("audio-start", audio))
-        for start in range(0, len(pcm16k), 8192):
-            writer.write(encode_event("audio-chunk", audio, pcm16k[start:start + 8192]))
-        writer.write(encode_event("audio-stop"))
-        await writer.drain()
-        while True:
-            event = await read_event(reader)
-            if event.type == "transcript":
-                return event.data.get("text", "").strip()
-    finally:
-        writer.close()
