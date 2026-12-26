@@ -15,3 +15,4 @@ training/*.log
 recordings/
 scenarios/clips/
 models/
+contexto/
