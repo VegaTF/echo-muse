@@ -52,6 +52,8 @@ INJECT_FILE = Path("/run/echo-muse/inject.pcm")
 RECORDINGS_DIR = Path(__file__).resolve().parents[1] / "recordings"
 CHIME_SECONDS = 0.6
 FAILURE_PHRASE = "Ahora mismo no puedo conectar con Muse. Inténtalo en un momento."
+# Volume and music go over adb: when it stops answering, saying so beats a silent failure.
+NO_ADB_PHRASE = "No puedo controlar el altavoz. Si sigue así, desenchúfalo y vuelve a enchufarlo."
 VOLUME_STEPS = 2
 # After the user speaks Muse can take several seconds to start on it: wait this long before giving up.
 MUSE_RESPONSE_WAIT_SECONDS = 8  # the sound plus the Echo's playback latency
@@ -258,7 +260,8 @@ class Bridge:
         try:
             await control()
         except (OSError, asyncio.TimeoutError) as error:
-            log.warning("music control failed: %s", error)
+            log.warning("music control failed: %s", str(error) or "adb did not answer in time")
+            await self.announcer.say(NO_ADB_PHRASE, urgent=True)
 
     def _music_answers(self, turn: Turn, intent: Intent) -> bool:
         """Music words are the speaker's only while music plays (or was paused by voice); "para" pauses it only
@@ -438,6 +441,7 @@ class Bridge:
                 await self.change_volume(VOLUME_STEPS if intent is Intent.LOUDER else -VOLUME_STEPS)
             except (OSError, asyncio.TimeoutError) as error:
                 log.warning("volume change failed: %s", str(error) or "adb did not answer in time")
+                await self.announcer.say(NO_ADB_PHRASE, urgent=True)
         elif intent is Intent.PAIRING:
             await self._interrupt(turn, keep_listening=False)
             self.start_pairing()
