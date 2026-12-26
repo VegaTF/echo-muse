@@ -37,11 +37,16 @@ Sin servicios en la nube propios ni costes de API.
 | "Para" / "Pospón quince minutos" mientras suena | La apaga / vuelve a sonar en 15 minutos exactos (9 si no dices cuántos). |
 | "Activa el Bluetooth" | Dos minutos para emparejar un móvil; después vuelve a Muse. |
 | "Para", "continúa", "siguiente", "anterior" con música | Controla la música del móvil, como en Alexa. |
-| "Apaga la luz del techo", "pon el estante al 40 %", "pon el aire a 23" | Los aparatos de tu cuenta de Alexa, sin un Echo con Alexa ([docs/casa.md](docs/casa.md)). |
+| "Apaga la luz del techo", "pon el techo en azul", "pon el aire a 23" | Los aparatos de tu cuenta de Alexa, sin un Echo con Alexa ([docs/casa.md](docs/casa.md)). |
+| "Activa la rutina luz ambiente" | Las rutinas que guardes en la app de Alexa. |
 
 Además:
 
 - Las acciones del altavoz (volumen, luces, música) se hacen sin que Muse diga nada: confirma el sonido del Echo.
+- La domótica no se configura aquí: lo que añadas a la app de Alexa (luces, enchufes, termostatos, cerraduras...)
+  aparece solo, con lo que sabe hacer cada aparato tal como lo describe Alexa.
+- Si algo falla, lo dice: sin conexión con Muse, sin control del altavoz, o, en la siguiente vez que lo llames, si
+  estuvo caído un rato o no pudo sonar una alarma. Nunca habla por su cuenta para avisar de fallos.
 - El anillo de luz sigue lo que de verdad suena: tenue con la llamada abierta, intenso cuando Muse habla.
 - Muse puede hablar por su cuenta (`altavoz decir`), nunca en las horas de silencio salvo urgencias.
 - Temporizadores y alarmas viven en el equipo del puente: suenan aunque Muse o internet fallen, y sobreviven a un
@@ -109,12 +114,13 @@ Se puede ejecutar las veces que haga falta; no pisa tu configuración.
 4. Avisa si falta la librería de la palabra de activación del SDK.
 5. Crea `/etc/echo-muse/echo-muse.conf` a partir de `.env.example`, legible solo por root.
 6. Instala las órdenes `altavoz` y `echo-muse-alexa-login`, y crea el grupo `muse`.
-7. Instala y activa los servicios: el puente y una copia de seguridad diaria (04:30, guarda 14 días en
+7. Instala y activa los servicios: el puente (aislado con las protecciones de systemd), una regla de cortafuegos que
+   impide a la cuenta de Muse llegar al Echo, y una copia de seguridad diaria (04:30, guarda 14 días en
    `/var/backups/echo-muse`). Si ya estaba configurado, reinicia el puente cuando no hay ninguna llamada en curso.
 
 Registro: `journalctl -u echo-muse -f`. Para actualizar: `git pull && sudo ./install.sh`.
 
-Para desinstalar: `sudo systemctl disable --now echo-muse echo-muse-backup.timer` y borra
+Para desinstalar: `sudo systemctl disable --now echo-muse echo-muse-guard echo-muse-backup.timer` y borra
 `/etc/systemd/system/echo-muse*`, `/etc/echo-muse`, `/var/lib/echo-muse`, `/usr/local/bin/altavoz` y
 `/usr/local/bin/echo-muse-alexa-login`. Para devolver Alexa al Echo, sigue la guía de echo-dot-assist.
 
@@ -142,10 +148,15 @@ altavoz casa rutinas | rutina <nombre>
 altavoz casa hacer <nombre> <operación>
 ```
 
-## Privacidad
+## Seguridad y privacidad
 
 - El micrófono del Echo solo llega al equipo del puente. A Muse solo va lo que dices tras la palabra de activación.
 - Tu contraseña de Amazon no se guarda: solo la sesión, en `/var/lib/echo-muse`, legible solo por root.
+- adb por Wi-Fi es una consola de administrador sin contraseña: el puente cierra en el Echo adb, el micrófono y el
+  puerto de emparejamiento a todo equipo que no sea su servidor. Los primeros segundos tras reiniciar el Echo, hasta
+  que el puente conecta, adb queda abierto a la red: reserva en el router las IP del Echo y del servidor.
+- Muse ejecuta órdenes en el servidor con su propia cuenta, y lee textos de otros (correos, webs) que podrían intentar
+  darle instrucciones. Esa cuenta no puede llegar al Echo ni a tus archivos; como mucho, usar la orden `altavoz`.
 - Con `SAVE_FALSE_WAKES=1`, los 2,5 s alrededor de cada activación falsa se guardan en ese equipo y en ningún otro
   sitio. Desactivado por defecto.
 
@@ -168,7 +179,9 @@ puente en marcha, crear `/run/echo-muse/wake` equivale a decir la palabra de act
 
 ## Pendiente
 
-- Palabra de activación "Oye Muse": se está entrenando un modelo propio (`training/`); hasta entonces, la del SDK.
+- Palabra de activación "Oye Muse": modelo propio con un verificador entrenado con la voz del dueño, en prueba en
+  paralelo (`SHADOW_WAKE_MODEL`); hasta que esté listo, la del SDK. El entrenamiento se publicará cuando funcione.
+- Modos por instancia de algunos aparatos (velocidad del ventilador del aire) desde Alexa.
 
 ## Licencia
 
