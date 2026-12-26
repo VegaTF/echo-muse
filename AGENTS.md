@@ -10,6 +10,8 @@ in the Muse Gadget SDK's venv (`/opt/musegadget/venv`); asyncio throughout; no w
 - Speaker's own commands: `intents.py` (phrases, Spanish) + `commands.py` (Vosk closed vocabulary).
 - Speaking on its own: `announcer.py`, `schedule.py`, `policy.py`; `control.py` + `bin/altavoz` expose them.
 - The Echo itself: `echo_shell.py` (adb), `volume.py`, `media.py` (phone music), `bluetooth.py` (pairing via ESPHome).
+- Smart home: `home.py` (the Alexa app's internal API, no Echo online needed) + `alexa_login.py`. Own wake word
+  models: `wake_word.py` (openWakeWord), trained with `training/`.
 - How it all fits and why: `docs/arquitectura.md`. Echo-side setup: `docs/echo.md`. Muse side: `docs/muse.md`.
 
 ## Working on it

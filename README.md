@@ -1,15 +1,20 @@
 # echo-muse
 
-Convierte un Amazon Echo Dot en un altavoz para **Muse**, el asistente de IA de Meta: dices "Oye Muse", preguntas, te
-contesta y cuelga, como Alexa, pero es tu Muse, con su memoria, tu calendario y sus herramientas. Y hace lo que se le
-pide a diario a un altavoz: temporizadores y alarmas, volumen y música del móvil por Bluetooth.
-
-El Echo lleva [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) en lugar de Alexa y manda su micrófono
-a este puente, que corre en un servidor de casa, detecta la palabra de activación y mantiene una llamada de voz en
-tiempo real con Muse mediante el [Muse Gadget SDK](https://github.com/meta/muse-gadget-sdk). Sin servicios en la
-nube propios ni costes de API.
+Convierte un Amazon Echo Dot 4 en un altavoz para **Muse**, el asistente de IA de Meta: dices la palabra de
+activación, preguntas, te contesta y cuelga, como Alexa, pero es tu Muse, con su memoria, tu calendario y sus
+herramientas. Y hace lo que se le pide a diario a un altavoz: temporizadores y alarmas, volumen, música del móvil por
+Bluetooth y la domótica que ya tenías en Alexa.
 
 [![tests](https://github.com/VegaTF/echo-muse/actions/workflows/tests.yml/badge.svg)](https://github.com/VegaTF/echo-muse/actions/workflows/tests.yml)
+
+El Echo lleva [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) en lugar de Alexa y manda su micrófono
+a este puente, que corre en un equipo de casa siempre encendido. El puente detecta la palabra de activación y mantiene
+una llamada de voz en tiempo real con Muse mediante el [Muse Gadget SDK](https://github.com/meta/muse-gadget-sdk).
+Sin servicios en la nube propios ni costes de API.
+
+> **Aviso.** Proyecto personal, sin relación con Amazon ni con Meta. Instalar echo-dot-assist exige abrir el Echo y
+> soldar, anula la garantía y puede inutilizarlo si algo sale mal. La domótica usa la API interna de la app de Alexa,
+> que Amazon puede cambiar sin avisar. Úsalo bajo tu responsabilidad.
 
 > De momento solo en **español**. Otro idioma necesita un modelo de Vosk y las frases de `echo_muse/intents.py`;
 > las contribuciones son bienvenidas.
@@ -18,9 +23,9 @@ nube propios ni costes de API.
 
 | Dices | Qué pasa |
 |---|---|
-| "Oye Muse, ¿qué tengo mañana?" | Muse responde y la llamada se cierra. Si Muse te pregunta algo, sigue escuchando. |
-| "Oye Muse" y nada más | Se cierra a los 5 s. Dicho a mitad de una frase se ignora; dicho dos veces seguidas, vale. |
-| "Para", "cállate" | Corta a Muse en el acto. "Oye Muse" mientras habla lo corta y te escucha. |
+| "Hey Muse, ¿qué tengo mañana?" | Muse responde y la llamada se cierra. Si Muse te pregunta algo, sigue escuchando. |
+| "Hey Muse" y nada más | Se cierra a los 5 s. Dicho a mitad de una frase se ignora; dicho dos veces seguidas, vale. |
+| "Para", "cállate" | Corta a Muse en el acto. La palabra de activación mientras habla lo corta y te escucha. |
 | "Gracias", "ya está", "adiós" | Muse acaba su frase y la llamada se cierra. |
 | "Vamos a hablar un rato" | Modo charla: escucha entre respuestas hasta que te despides. |
 | "Sube el volumen", "más bajo" | El volumen del propio Echo, con su sonido, sin palabras. |
@@ -28,34 +33,83 @@ nube propios ni costes de API.
 | "Despiértame los laborables a las siete" | Una alarma que se repite. "Mañana no me despiertes" se salta una. |
 | "Para" / "Pospón quince minutos" mientras suena | La apaga / vuelve a sonar en 15 minutos exactos (9 si no dices cuántos). |
 | "Activa el Bluetooth" | Dos minutos para emparejar un móvil; después vuelve a Muse. |
-| "Para", "pausa", "continúa", "siguiente", "anterior" con música | Controla la música del móvil, como en Alexa. |
-| "Apaga la luz del techo", "pon el estante al 40 %" | Los aparatos de tu cuenta de Alexa, sin Echo con Alexa ([docs/casa.md](docs/casa.md)). |
+| "Para", "continúa", "siguiente", "anterior" con música | Controla la música del móvil, como en Alexa. |
+| "Apaga la luz del techo", "pon el estante al 40 %" | Los aparatos de tu cuenta de Alexa, sin un Echo con Alexa ([docs/casa.md](docs/casa.md)). |
 
-Muse también puede hablar por su cuenta (`altavoz decir`): nunca en las horas de silencio salvo urgencias, y solo
-si hay alguien en casa si le dices qué móviles mirar. Si el altavoz deja de funcionar, te llega un aviso.
+Además:
+
+- Las acciones del altavoz (volumen, luces, música) se hacen sin que Muse diga nada: confirma el sonido del Echo.
+- El anillo de luz sigue lo que de verdad suena: tenue con la llamada abierta, intenso cuando Muse habla.
+- Muse puede hablar por su cuenta (`altavoz decir`), nunca en las horas de silencio salvo urgencias.
+- Temporizadores y alarmas viven en el equipo del puente: suenan aunque Muse o internet fallen, y sobreviven a un
+  reinicio. Copia de seguridad diaria del estado.
+- Las activaciones falsas pueden guardarse para entrenar mejor la palabra de activación (`SAVE_FALSE_WAKES`).
+
+## Qué no incluye (de momento)
+
+- **Poner música por voz** ("pon música de..."): el Echo reproduce lo que mandes desde el móvil por Bluetooth.
+- **Rutinas guardadas** ("buenos días" con luces, tiempo y agenda). Muse encadena acciones si se lo pides.
+- **Termostatos, aire acondicionado y color** en la domótica: solo encender, apagar y brillo.
+- **Llamadas, intercomunicador entre Echos y reconocimiento de quién habla.**
+- **Otros idiomas** que no sean español.
+- **Sin internet** solo siguen funcionando temporizadores y alarmas: Muse y la domótica necesitan conexión.
 
 ## Qué necesitas
 
-- Un Echo Dot 4 con echo-dot-assist (otros Echo que admita deberían funcionar casi todo).
-- Un equipo Linux en la misma red y siempre encendido (un servidor de casa o una Raspberry Pi 4/5), con `adb`.
-- Una cuenta de Muse con el Gadget SDK instalado y emparejado en ese equipo (`/opt/musegadget`).
-- La librería de la palabra de activación del SDK, compilada con su `linux/wakeword/build.sh --out build/wakeword`.
+**Hardware**
+
+- Un **Echo Dot de 4.ª generación**. Otros Echo que admita echo-dot-assist deberían funcionar, salvo los botones.
+- Lo que pida echo-dot-assist para desbloquearlo: soldador, un cable USB y un PC
+  ([su guía](https://github.com/Gamer92000/echo-dot-assist/blob/main/docs/wiki/Install-and-setup.md)).
+- Un **equipo Linux siempre encendido** en la misma red: un servidor de casa, un mini PC o similar. Probado en
+  Ubuntu 26.04 x86_64; el puente usa unos 180 MB de RAM y un 3 % de CPU. En una Raspberry Pi no está probado.
+
+**Cuentas**
+
+- **Muse**, con el Gadget SDK instalado y emparejado en ese equipo (en `/opt/musegadget`).
+- **Amazon**, solo para la domótica, con la verificación en dos pasos por app de autenticación.
+
+**Software en el equipo**: `adb`, `curl`, `git` y [`uv`](https://docs.astral.sh/uv/) o `pip`.
 
 ## Instalación
 
-1. Prepara el Echo: [docs/echo.md](docs/echo.md).
-2. En el equipo:
+1. **Prepara el Echo**: instala echo-dot-assist y ajústalo como cuenta [docs/echo.md](docs/echo.md).
+2. **Instala el Muse Gadget SDK** en el equipo, emparéjalo con tu cuenta y compila su palabra de activación:
+   `linux/wakeword/build.sh --out <este-repo>/build/wakeword`.
+3. **Instala el puente**:
    ```sh
+   sudo apt install adb curl git
    git clone https://github.com/VegaTF/echo-muse && cd echo-muse
    sudo ./install.sh
    ```
-   Instala los paquetes de Python en el entorno del SDK, descarga el modelo de Vosk, instala la orden `altavoz` y
-   los servicios (el puente y una copia de seguridad diaria), y crea `/etc/echo-muse/echo-muse.conf`.
-3. Rellena `ECHO_HOST` y `MUSE_VM_ID` en ese archivo (cada ajuste está explicado en [.env.example](.env.example)),
-   añade la cuenta de Muse al grupo `muse` y ejecuta `sudo systemctl restart echo-muse`.
-4. Enseña a Muse a comportarse en el altavoz: [docs/muse.md](docs/muse.md).
+4. **Configura**: rellena `ECHO_HOST` (la IP del Echo) y `MUSE_VM_ID` (`musegadget vms`) en
+   `/etc/echo-muse/echo-muse.conf`. El resto de ajustes tiene valores por defecto y está explicado en
+   [.env.example](.env.example). Después:
+   ```sh
+   sudo usermod -aG muse <cuenta-de-muse>     # para que Muse pueda usar la orden altavoz
+   sudo systemctl restart echo-muse
+   ```
+5. **Enséñale a Muse** a comportarse en el altavoz: [docs/muse.md](docs/muse.md).
+6. **Opcional, domótica**: `sudo echo-muse-alexa-login` ([docs/casa.md](docs/casa.md)).
 
-Registro: `journalctl -u echo-muse -f`. Tras actualizar con `git pull`, vuelve a ejecutar `sudo ./install.sh`.
+### Qué hace el instalador
+
+Se puede ejecutar las veces que haga falta; no pisa tu configuración.
+
+1. Comprueba que se ejecuta con `sudo`, que existe el entorno del SDK y que hay `adb`.
+2. Instala los paquetes de Python de `requirements.txt` en el entorno del SDK.
+3. Descarga el modelo de Vosk en español para las órdenes del propio altavoz (unos 40 MB, en `models/`).
+4. Avisa si falta la librería de la palabra de activación del SDK.
+5. Crea `/etc/echo-muse/echo-muse.conf` a partir de `.env.example`, legible solo por root.
+6. Instala las órdenes `altavoz` y `echo-muse-alexa-login`, y crea el grupo `muse`.
+7. Instala y activa los servicios: el puente y una copia de seguridad diaria (04:30, guarda 14 días en
+   `/var/backups/echo-muse`). Si ya estaba configurado, reinicia el puente cuando no hay ninguna llamada en curso.
+
+Registro: `journalctl -u echo-muse -f`. Para actualizar: `git pull && sudo ./install.sh`.
+
+Para desinstalar: `sudo systemctl disable --now echo-muse echo-muse-backup.timer` y borra
+`/etc/systemd/system/echo-muse*`, `/etc/echo-muse`, `/var/lib/echo-muse`, `/usr/local/bin/altavoz` y
+`/usr/local/bin/echo-muse-alexa-login`. Para devolver Alexa al Echo, sigue la guía de echo-dot-assist.
 
 ## La orden `altavoz`
 
@@ -71,12 +125,21 @@ altavoz posponer [minutos]
 altavoz decir "La lavadora ha terminado" [--urgente]
 altavoz volumen +2
 altavoz bluetooth
-altavoz casa enciende|apaga <nombre>   # domótica de tu cuenta de Alexa
+altavoz casa lista
+altavoz casa enciende|apaga <nombre>
+altavoz casa brillo <nombre> <0-100>
 ```
+
+## Privacidad
+
+- El micrófono del Echo solo llega al equipo del puente. A Muse solo va lo que dices tras la palabra de activación.
+- Tu contraseña de Amazon no se guarda: solo la sesión, en `/var/lib/echo-muse`, legible solo por root.
+- Con `SAVE_FALSE_WAKES=1`, los 2,5 s alrededor de cada activación falsa se guardan en ese equipo y en ningún otro
+  sitio. Desactivado por defecto.
 
 ## Cómo funciona
 
-Lo cuenta [docs/arquitectura.md](docs/arquitectura.md). En corto: una llamada de Muse por cada "Oye Muse"; un
+Lo cuenta [docs/arquitectura.md](docs/arquitectura.md). En corto: una llamada de Muse por cada activación; un
 reconocedor de vocabulario cerrado (Vosk) para las órdenes del propio altavoz; una máquina de estados que decide
 cuándo ha terminado la llamada; y el anillo y los sonidos del Echo sincronizados con lo que de verdad suena.
 
@@ -93,8 +156,7 @@ puente en marcha, crear `/run/echo-muse/wake` equivale a decir la palabra de act
 
 ## Pendiente
 
-- La palabra de activación es "Hey Muse", la del SDK; se está entrenando un modelo para "Oye Muse" (`training/`).
-- Domótica: termostatos y aire acondicionado de la cuenta de Alexa.
+- Palabra de activación "Oye Muse": se está entrenando un modelo propio (`training/`); hasta entonces, la del SDK.
 
 ## Licencia
 
