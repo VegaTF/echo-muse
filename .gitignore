@@ -13,3 +13,4 @@ training/piper-sample-generator/
 training/output/
 training/*.log
 recordings/
+scenarios/clips/

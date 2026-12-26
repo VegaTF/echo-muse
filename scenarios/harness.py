@@ -1,0 +1,278 @@
+"""Fakes for end-to-end scenarios: an Echo (Wyoming satellite) and a Muse voice call, driven in real time."""
+import array
+import asyncio
+import json
+import math
+import random
+import socket
+import time
+import wave
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from musegadget.voice_call import FRAME_BYTES, ResponseDone, ResponseStarted, TranscriptDone, Working
+
+from echo_muse.audio import rms
+from echo_muse.wyoming import encode_event, read_event
+
+CLIPS = Path(__file__).parent / "clips"
+CHUNK_SECONDS = 0.02
+CHUNK_BYTES = int(16000 * CHUNK_SECONDS) * 2
+PIPER = ("127.0.0.1", 10200)
+
+
+def speech_clip(text: str) -> bytes:
+    """16 kHz speech from the local Piper voice, cached."""
+    CLIPS.mkdir(exist_ok=True)
+    path = CLIPS / (text.replace(" ", "_").replace("?", "").replace("¿", "") + ".pcm")
+    if path.exists():
+        return path.read_bytes()
+    with socket.create_connection(PIPER) as sock:
+        sock.sendall((json.dumps({"type": "synthesize", "data": {"text": text}}) + "\n").encode())
+        stream = sock.makefile("rb")
+        pcm, rate = b"", 22050
+        while True:
+            header = json.loads(stream.readline())
+            data = json.loads(stream.read(header["data_length"])) if header.get("data_length") else header.get("data", {})
+            payload = stream.read(header["payload_length"]) if header.get("payload_length") else b""
+            if header["type"] == "audio-start":
+                rate = data["rate"]
+            elif header["type"] == "audio-chunk":
+                pcm += payload
+            elif header["type"] == "audio-stop":
+                break
+    source = array.array("h", pcm)
+    step = rate / 16000
+    out = array.array("h", (source[int(i * step)] for i in range(int(len(source) / step))))
+    path.write_bytes(out.tobytes())
+    return out.tobytes()
+
+
+def room_noise(byte_count: int) -> bytes:
+    return array.array("h", (random.randint(-60, 60) for _ in range(byte_count // 2))).tobytes()
+
+
+class FakeEcho:
+    """A satellite on localhost. Its light follows hassmic's proto_wyoming.c and core_tts_* under -w remote -D."""
+
+    def __init__(self) -> None:
+        self.log: list[tuple[float, str, dict]] = []
+        self.state = "idle"
+        self.wake_cut = False         # a detection came during a reply: its audio-stop does not end the request
+        self.wake_sounds = 0
+        self._play_bytes = 0
+        self._play_rate = 24000
+        self.played: list[float] = []  # seconds of audio in each audio-start..audio-stop
+        self._speech = bytearray()
+        self._writer = None
+        self.server = None
+        self.port = 0
+        self.t0 = time.monotonic()
+
+    def now(self) -> float:
+        return round(time.monotonic() - self.t0, 2)
+
+    def say(self, text: str) -> float:
+        clip = speech_clip(text)
+        self._speech += clip
+        return len(clip) / 32000
+
+    def events(self, kind: str) -> list[float]:
+        return [at for at, event_type, _ in self.log if event_type == kind]
+
+    async def start(self) -> None:
+        self.server = await asyncio.start_server(self._serve, "127.0.0.1", 0)
+        self.port = self.server.sockets[0].getsockname()[1]
+
+    async def drop(self) -> None:
+        """The Echo restarting: the connection goes."""
+        if self._writer is not None:
+            self._writer.close()
+
+    async def _serve(self, reader, writer) -> None:
+        self._writer = writer
+        event = await read_event(reader)
+        assert event.type == "run-satellite", event.type
+        streaming = asyncio.create_task(self._stream(writer))
+        try:
+            while True:
+                event = await read_event(reader)
+                self._handle(event)
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            streaming.cancel()
+
+    def _handle(self, event) -> None:
+        if event.type == "audio-chunk":
+            self._play_bytes += len(event.payload)
+            self._play_rate = event.data.get("rate", 24000)
+            return
+        self.log.append((self.now(), event.type, event.data))
+        if event.type == "detection":
+            if self.state == "speaking":
+                self.wake_cut = True
+            else:
+                self.wake_sounds += 1
+            self.state = "listening"
+        elif event.type == "voice-stopped":
+            if self.state == "listening":
+                self.state = "thinking"
+        elif event.type == "audio-start":
+            self._play_bytes = 0
+            self.state = "speaking"
+        elif event.type == "audio-stop":
+            self.played.append(round(self._play_bytes / (self._play_rate * 2), 2))
+            if self.wake_cut:
+                self.wake_cut = False  # the request goes on: the ring stays as the detection left it
+                self.state = "listening"
+            else:
+                self.state = "idle"
+        elif event.type == "error":
+            self.state = "idle"
+            self.wake_cut = False
+        elif event.type == "ping":
+            self._writer.write(encode_event("pong"))
+
+    async def _stream(self, writer) -> None:
+        start = time.monotonic()
+        sent = 0
+        while not writer.is_closing():
+            if self._speech:
+                chunk = bytes(self._speech[:CHUNK_BYTES]).ljust(CHUNK_BYTES, b"\0")
+                del self._speech[:CHUNK_BYTES]
+            else:
+                chunk = room_noise(CHUNK_BYTES)
+            writer.write(encode_event("audio-chunk", {"rate": 16000, "width": 2, "channels": 1}, chunk))
+            await writer.drain()
+            sent += 1
+            await asyncio.sleep(max(0, start + sent * CHUNK_SECONDS - time.monotonic()))
+
+
+@dataclass
+class Reply:
+    text: str
+    seconds: float = 2.0             # how long Muse talks
+    work_before: float = 0.0         # Muse looks something up before the reply ("Working" with no speech)
+    filler: str | None = None        # a short "lo miro" before the work, as Muse does
+
+
+@dataclass
+class FakeMuse:
+    """Stands in for MuseLink: each user turn gets the next scripted Reply."""
+
+    replies: list[Reply] = field(default_factory=list)
+    calls: list["FakeCall"] = field(default_factory=list)
+
+    async def ensure(self):
+        return object()
+
+    def new_call(self, session, *, on_event, follow_up_seconds, max_call_seconds):
+        call = FakeCall(self.replies, on_event, idle_timeout=follow_up_seconds)
+        self.calls.append(call)
+        return call
+
+    async def close(self) -> None:
+        pass
+
+
+class FakeCall:
+    SPEECH_RMS = 700
+    END_SILENCE = 0.6
+    SPEECH_TIMEOUT = 5.0
+
+    def __init__(self, replies, on_event, idle_timeout) -> None:
+        self.replies = replies
+        self.on_event = on_event
+        self.idle_timeout = idle_timeout
+        self.turns: list[str] = []
+        self.barged = 0
+        self.ended = False
+        self._speaking = False
+        self._cut = asyncio.Event()
+
+    async def barge_in(self) -> None:
+        self.barged += 1
+        self._cut.set()
+
+    async def run(self, source, output, *, realtime_input=False) -> str:
+        self._responding: asyncio.Task | None = None
+        try:
+            return await self._run(source, output)
+        finally:
+            self.ended = True
+            if self._responding is not None:
+                self._responding.cancel()
+
+    async def _run(self, source, output) -> str:
+        self.output = output
+        heard_any = False
+        speech = 0.0
+        silence = 0.0
+        last_activity = time.monotonic()
+        responding: asyncio.Task | None = None
+        frame_seconds = FRAME_BYTES / 2 / 24000
+        async for frame in source:
+            busy = responding is not None and not responding.done()
+            if not busy and not self._speaking:
+                if rms(frame) > self.SPEECH_RMS:
+                    speech += frame_seconds
+                    silence = 0.0
+                    last_activity = time.monotonic()
+                elif speech > 0.2:
+                    silence += frame_seconds
+                    if silence >= self.END_SILENCE:
+                        heard_any = True
+                        speech = silence = 0.0
+                        responding = self._responding = asyncio.create_task(self._respond())
+                idle = time.monotonic() - last_activity
+                if not heard_any and idle > self.SPEECH_TIMEOUT:
+                    return "no_speech"
+                if heard_any and idle > self.idle_timeout:
+                    return "idle_timeout"
+            else:
+                last_activity = time.monotonic()
+        return "remote_end"
+
+    async def _respond(self) -> None:
+        reply = self.replies.pop(0) if self.replies else Reply("Vale.")
+        self.turns.append(reply.text)
+        self.on_event(Working(True))
+        await asyncio.sleep(0.8)
+        if reply.filler:
+            await self._speak(reply.filler, 1.0)
+        await asyncio.sleep(reply.work_before)
+        await self._speak(reply.text, reply.seconds)
+        self.on_event(Working(False))
+
+    async def _speak(self, text: str, seconds: float) -> None:
+        self._cut.clear()
+        self._speaking = True
+        self.on_event(ResponseStarted("r"))
+        tone = array.array("h", (int(3000 * math.sin(2 * math.pi * 220 * i / 24000)) for i in range(960))).tobytes()
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not self._cut.is_set():
+            self.output.write(tone)
+            await asyncio.sleep(0.04)
+        self._speaking = False
+        if self._cut.is_set():
+            self.on_event(ResponseDone("r", "cancelled"))
+            return
+        self.on_event(TranscriptDone("r", text))
+        self.on_event(ResponseDone("r", "completed"))
+
+
+class FakeDetector:
+    """The wake word heard when the scenario says so (the real model is tested on its own)."""
+
+    def __init__(self) -> None:
+        self.armed = False
+
+    def feed(self, pcm: bytes) -> bool:
+        if self.armed:
+            self.armed = False
+            return True
+        return False
+
+    def reset(self) -> None:
+        pass
