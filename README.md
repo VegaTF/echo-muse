@@ -52,10 +52,10 @@ Además:
 
 - **Poner música por voz** ("pon música de..."): el Echo reproduce lo que mandes desde el móvil por Bluetooth.
 - **Rutinas guardadas** ("buenos días" con luces, tiempo y agenda). Muse encadena acciones si se lo pides.
-- **Termostatos, aire acondicionado y color** en la domótica: solo encender, apagar y brillo.
+- **Temperatura, modos y color** en la domótica. Lo que tengas en la app de Alexa aparece solo, sin configurar nada,
+  y se enciende y apaga (el aire también); las bombillas además cambian de brillo.
 - **Llamadas, intercomunicador entre Echos y reconocimiento de quién habla.**
 - **Otros idiomas** que no sean español.
-- **Sin internet** solo siguen funcionando temporizadores y alarmas: Muse y la domótica necesitan conexión.
 
 ## Qué necesitas
 
