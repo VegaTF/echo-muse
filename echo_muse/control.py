@@ -54,6 +54,9 @@ class Control:
             steps = int(request.get("steps", 0))
             await self.bridge.change_volume(steps)
             return {"result": f"volume {steps:+d} steps"}
+        if command == "status":
+            busy = self.bridge.turn_active() or announcer.ringing or not announcer.queue.empty()
+            return {"result": "busy" if busy else "idle"}
         raise ValueError(f"unknown command {command!r}")
 
     async def serve(self) -> None:
