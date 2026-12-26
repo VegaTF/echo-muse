@@ -1,0 +1,46 @@
+"""Commands run on the Echo over adb (root, over Wi-Fi): its buttons, its configuration, its log."""
+import asyncio
+import os
+
+ADB_TIMEOUT_SECONDS = 15
+HASSMIC_DIR = "/data/local/hassmic"
+CONF = f"{HASSMIC_DIR}/hassmic.conf"
+SAVED_CONF = f"{CONF}.wyoming"  # the normal configuration while pairing runs on ESPHome
+RESTART_HASSMIC = "kill -TERM $(pidof hassmic); sleep 3; setprop ctl.restart hassmic"
+
+
+async def adb(*command: str) -> tuple[int, str]:
+    # ADB_HOME: the account whose adb key the Echo trusts, when the service runs as another user.
+    env = {**os.environ, "HOME": os.environ.get("ADB_HOME", os.environ.get("HOME", "/root"))}
+    process = await asyncio.create_subprocess_exec("adb", *command, env=env, stdout=asyncio.subprocess.PIPE,
+                                                   stderr=asyncio.subprocess.STDOUT)
+    output, _ = await asyncio.wait_for(process.communicate(), ADB_TIMEOUT_SECONDS)
+    return process.returncode, output.decode(errors="replace")
+
+
+class EchoShell:
+    def __init__(self, target: str) -> None:
+        self.target = target
+
+    async def run(self, script: str) -> str:
+        await adb("connect", self.target)
+        code, output = await adb("-s", self.target, "shell", script)
+        if code != 0:
+            raise OSError(f"adb failed: {output.strip()[:120]}")
+        return output
+
+    async def use_esphome(self) -> None:
+        await self.run(f"cp {CONF} {SAVED_CONF} && sed -i 's/^PROTO=.*/PROTO=esphome/' {CONF} && "
+                       f"{RESTART_HASSMIC}")
+
+    async def restore_protocol(self) -> bool:
+        """Back to the saved configuration, if pairing left it changed (also after a crash); True if it was."""
+        output = await self.run(f"if [ -f {SAVED_CONF} ]; then mv {SAVED_CONF} {CONF} && {RESTART_HASSMIC}; "
+                                f"echo restored; fi")
+        return "restored" in output
+
+    async def log_lines(self) -> int:
+        return int((await self.run(f"wc -l < {HASSMIC_DIR}/boot.log")).strip() or 0)
+
+    async def log_since(self, line: int) -> str:
+        return await self.run(f"tail -n +{line + 1} {HASSMIC_DIR}/boot.log")
