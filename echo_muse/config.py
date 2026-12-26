@@ -25,6 +25,7 @@ class Settings:
     wake_model: Path | None = None  # an openWakeWord model in place of the SDK's "Hey Muse"
     wake_verifier: Path | None = None  # its speaker verifier, trained on the owner's recordings
     shadow_wake_model: Path | None = None  # a model that only logs where it would have woken the speaker
+    second_wake_model: Path | None = None  # a model that wakes it too, beside "Hey Muse", and gathers its training
 
 
 def load_settings() -> Settings:
@@ -43,6 +44,7 @@ def load_settings() -> Settings:
         wake_model=_optional_path("WAKE_MODEL"),
         wake_verifier=_optional_path("WAKE_VERIFIER"),
         shadow_wake_model=_optional_path("SHADOW_WAKE_MODEL"),
+        second_wake_model=_optional_path("SECOND_WAKE_MODEL"),
         follow_up_seconds=float(os.environ.get("FOLLOW_UP_SECONDS", "5")),
         conversation_seconds=float(os.environ.get("CONVERSATION_SECONDS", "15")),
         max_call_seconds=float(os.environ.get("MAX_CALL_SECONDS", "1800")),

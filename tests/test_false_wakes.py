@@ -3,7 +3,7 @@ import unittest
 import wave
 from pathlib import Path
 
-from echo_muse.false_wakes import FalseWakeLog, PreRoll
+from echo_muse.false_wakes import FalseWakeLog, OwnWakeClips, PreRoll
 
 
 class PreRollTest(unittest.TestCase):
@@ -34,6 +34,16 @@ class FalseWakeLogTest(unittest.TestCase):
     def test_nothing_to_save(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertIsNone(FalseWakeLog(Path(folder)).save(b""))
+
+
+class OwnWakeClipsTest(unittest.TestCase):
+    def test_a_call_with_a_request_is_a_positive_and_one_without_a_negative(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clips = OwnWakeClips(Path(folder))
+            clips.keep(b"\1\0" * 16000, spoke=True)
+            clips.keep(b"\2\0" * 16000, spoke=False)
+            self.assertEqual(len(list((Path(folder) / "positive").glob("*.wav"))), 1)
+            self.assertEqual(len(list((Path(folder) / "negative").glob("*.wav"))), 1)
 
 
 if __name__ == "__main__":

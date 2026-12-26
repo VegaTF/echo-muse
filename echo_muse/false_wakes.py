@@ -49,3 +49,15 @@ class FalseWakeLog:
         clips = sorted(self.directory.glob("*.wav"))
         for old in clips[:max(0, len(clips) - self.max_clips)]:
             old.unlink(missing_ok=True)
+
+
+class OwnWakeClips:
+    """Labels the audio of each call the own wake word started, from how the call went: the owner asking something
+    after it is a real "oye mius" (positive), nobody speaking a false wake (negative). Everyday use trains it."""
+
+    def __init__(self, directory: Path) -> None:
+        self.positive = FalseWakeLog(directory / "positive")
+        self.negative = FalseWakeLog(directory / "negative")
+
+    def keep(self, pcm16k: bytes, spoke: bool) -> Path | None:
+        return (self.positive if spoke else self.negative).save(pcm16k)

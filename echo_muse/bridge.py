@@ -24,7 +24,7 @@ from .muse import MuseLink
 from .commands import RING_VOCABULARY, CommandRecognizer
 from .stt import UtteranceSegmenter
 from .wake_gate import WakeGate
-from .false_wakes import FalseWakeLog, PreRoll
+from .false_wakes import FalseWakeLog, OwnWakeClips, PreRoll
 from .health import Health, command_notifier
 from .bluetooth import EsphomeSwitch, Pairing
 from .bluetooth import ESPHOME_PORT
@@ -79,6 +79,7 @@ class Turn:
         self.window = 0.0                   # seconds of silence the current listening allows
         self.last_voice: float | None = None
         self.wake_audio = b""
+        self.own_wake = False  # started by the second wake word: its clip is kept for training
         self.ring = "listening"             # what the Echo's light shows: listening, thinking or speaking
 
     @property
@@ -144,6 +145,9 @@ class Bridge:
         self.muse = muse
         self.detector = self._wake_detector(settings)
         self.shadow = self._shadow_detector(settings)
+        self.second = self._second_detector(settings)
+        self.own_clips = OwnWakeClips(settings.state_dir / "wake-clips") if self.second is not None else None
+        self._own_wake = False
         self.activity = VoiceActivity()
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
@@ -207,6 +211,19 @@ class Bridge:
             return None
         log.info("shadow wake word model: %s", settings.shadow_wake_model.name)
         return shadow
+
+    @staticmethod
+    def _second_detector(settings: Settings):
+        if not settings.second_wake_model:
+            return None
+        try:
+            from .wake_word import OwnWakeWord
+            detector = OwnWakeWord(settings.second_wake_model, settings.wake_sensitivity, settings.wake_verifier)
+        except Exception as error:  # "Hey Muse" alone still works
+            log.warning("second wake word not usable: %s", error)
+            return None
+        log.info("second wake word model: %s", settings.second_wake_model.name)
+        return detector
 
     async def serve_forever(self) -> None:
         background = [asyncio.create_task(job) for job in (
@@ -477,9 +494,19 @@ class Bridge:
                 INJECT_FILE.unlink()
             return True
         self._forced_wake = False
-        if not self.detector.feed(pcm16k):
+        heard = self.detector.feed(pcm16k)
+        own = self.second is not None and self.second.feed(pcm16k)  # fed always, so its frames stay continuous
+        if own and not heard:
+            self.second.reset()
+            log.info("own wake word heard (score %.2f)", self.second.last_score)
+            self._own_wake = True
+            return True
+        if not heard:
             return False
         self.detector.reset()
+        if self.second is not None:
+            self.second.reset()
+        self._own_wake = False
         log.info("wake word heard")
         return True
 
@@ -544,6 +571,7 @@ class Bridge:
         turn = Turn(writer)
         turn.commands = self.commands.stream()
         turn.wake_audio = b"" if self._forced_wake else self.pre_roll.snapshot()
+        turn.own_wake, self._own_wake = self._own_wake and not self._forced_wake, False
         turn.send("detection", {"name": "wake_word"})
         turn.listen(self.settings.follow_up_seconds)
         self.turn = turn
@@ -618,6 +646,15 @@ class Bridge:
                 await self._end_on_the_echo(turn, reason)
             log.info("turn ended: %s", reason)
             self._keep_if_false_wake(turn)
+            self._keep_own_wake(turn)
+
+    def _keep_own_wake(self, turn: Turn) -> None:
+        if self.own_clips is None or not turn.own_wake or not turn.wake_audio:
+            return
+        spoke = turn.last_voice is not None
+        path = self.own_clips.keep(turn.wake_audio, spoke)
+        if path is not None:
+            log.info("own wake word clip kept as %s: %s", "positive" if spoke else "negative", path.name)
 
     def _keep_if_false_wake(self, turn: Turn) -> None:
         """Nobody spoke after the wake word and Muse said nothing: most likely the detector misfired."""
