@@ -35,8 +35,13 @@ altavoz casa rutinas
 altavoz casa rutina "Luz ambiente"
 ```
 
+`casa lista` dice qué sabe hacer cada aparato, tal como lo describe Alexa en ese momento: lo que añadas a la app
+aparece solo, de cualquier tipo. Encender, apagar, brillo, color, blanco, temperatura y modo tienen orden propia; el
+resto de operaciones que anuncie un aparato (cerrar una cerradura, un interruptor) salen con su nombre de Alexa y se
+mandan tal cual: `altavoz casa hacer Puerta lock`.
+
 Las rutinas son las que guardes en la app de Alexa. Como tu Echo ya no es un Echo de Alexa, no las lanza Amazon: el
-puente lee sus pasos y da él las órdenes. Hace los de encender, apagar y brillo; los que no son de domótica (el
+puente lee sus pasos y da él las órdenes. Hace los de domótica que el aparato admita; los que no son de domótica (el
 tiempo, la agenda) se saltan y lo dice. Si una rutina apunta a un aparato que borraste y volviste a añadir, edítala en
 la app y vuelve a elegirlo.
 

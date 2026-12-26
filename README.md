@@ -52,7 +52,7 @@ Además:
 
 - **Poner música por voz** ("pon música de..."): el Echo reproduce lo que mandes desde el móvil por Bluetooth.
 - **Pasos de rutina que no sean de domótica** (el tiempo, la agenda, música): las rutinas de la app de Alexa se
-  ejecutan, pero solo sus encendidos, apagados y brillos. Lo demás se lo puedes pedir a Muse.
+  ejecutan, pero solo sus pasos de domótica. Lo demás se lo puedes pedir a Muse.
 - **Llamadas, intercomunicador entre Echos y reconocimiento de quién habla.**
 - **Otros idiomas** que no sean español.
 
@@ -139,6 +139,7 @@ altavoz casa color <nombre> <color>
 altavoz casa temperatura <nombre> <16-30>
 altavoz casa modo <nombre> frío|calor|automático|eco
 altavoz casa rutinas | rutina <nombre>
+altavoz casa hacer <nombre> <operación>
 ```
 
 ## Privacidad
