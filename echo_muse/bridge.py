@@ -57,7 +57,7 @@ class Turn:
         self.output = EchoOutput(writer, on_start=self._playback_started, on_stop=self._playback_stopped)
         self.mic: asyncio.Queue = asyncio.Queue(maxsize=MIC_QUEUE_CHUNKS)
         self.upsampler = Upsampler16To24()
-        self.segmenter = UtteranceSegmenter()
+        self.commands = None  # a CommandStream, set by the bridge
         self.call = None
         self.task: asyncio.Task | None = None
         self.deadline: float | None = None  # when to close if nobody speaks
@@ -132,7 +132,7 @@ class Bridge:
         self.activity = VoiceActivity()
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
-        self.alert_segmenter = UtteranceSegmenter()
+        self.ring_commands = None
         self.injected = bytearray()
         self.writer: asyncio.StreamWriter | None = None
         self.phrases = PhraseCache()
@@ -217,6 +217,7 @@ class Bridge:
             if self.announcer.ringing:
                 self._while_ringing(pcm16k)
                 return
+            self.ring_commands = None
             self.activity.learn_background(pcm16k)
             self._maybe_record(pcm16k)
             if self._heard_wake_word(pcm16k):
@@ -228,9 +229,9 @@ class Bridge:
             return
         if speech:
             turn.heard_voice()
-        utterance = turn.segmenter.feed(pcm16k, speech)
-        if utterance is not None:
-            asyncio.create_task(self._handle_utterance(turn, utterance))
+        text = turn.commands.feed(pcm16k)
+        if text is not None:
+            asyncio.create_task(self._handle_phrase(turn, text))
         turn.queue_audio(pcm16k)
 
     def _while_ringing(self, pcm16k: bytes) -> None:
@@ -238,14 +239,12 @@ class Bridge:
         if self._heard_wake_word(pcm16k):
             self.announcer.stop_ringing()
             return
-        utterance = self.alert_segmenter.feed(pcm16k, self.activity.is_speech(pcm16k))
-        if utterance is not None:
-            asyncio.create_task(self._stop_ringing_if_told(utterance))
-
-    async def _stop_ringing_if_told(self, utterance: bytes) -> None:
-        text = await asyncio.to_thread(self.commands.recognise, utterance)
-        if classify(text) in (Intent.STOP, Intent.GOODBYE):
+        if self.ring_commands is None:
+            self.ring_commands = self.commands.stream()
+        text = self.ring_commands.feed(pcm16k)
+        if text is not None and classify(text) in (Intent.STOP, Intent.GOODBYE):
             self.announcer.stop_ringing()
+            self.ring_commands = None
 
     def _maybe_record(self, pcm16k: bytes) -> None:
         if not RECORDING_FLAG.exists():
@@ -276,11 +275,11 @@ class Bridge:
         log.info("wake word heard")
         return True
 
-    async def _handle_utterance(self, turn: Turn, utterance: bytes) -> None:
-        """Short phrases meant for the speaker itself: stop, goodbye, conversation mode."""
-        text = await asyncio.to_thread(self.commands.recognise, utterance)
+    async def _handle_phrase(self, turn: Turn, text: str) -> None:
+        """Short phrases meant for the speaker itself: stop, goodbye, volume, conversation mode."""
         intent = classify(text)
-        log.info("heard %.1f s: %r -> %s", len(utterance) / 32000, text, intent.value)
+        if text:
+            log.info("heard %r -> %s", text, intent.value)
         if intent is Intent.NONE or not turn.active:
             return
         log.info("speaker command: %s", intent.value)
@@ -324,6 +323,7 @@ class Bridge:
 
     def _start_turn(self, writer: asyncio.StreamWriter) -> None:
         turn = Turn(writer)
+        turn.commands = self.commands.stream()
         turn.send("detection", {"name": "wake_word"})
         turn.listen(self.settings.follow_up_seconds)
         self.turn = turn

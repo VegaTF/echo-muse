@@ -355,6 +355,17 @@ async def volume_by_voice(s: Scenario) -> None:
     s.check(closed is not None, "a volume command should end the turn")
 
 
+async def commands_heard_in_a_noisy_room(s: Scenario) -> None:
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    s.echo.noise_level = 900  # a fan or the street: above the voice threshold all the time
+    await s.wake("Sube el volumen")
+    await s.until_closed(8)
+    s.check(changes == [2], f"volume changes {changes}")
+
+
 SCENARIOS = {
     "silence_after_wake": ([], silence_after_wake),
     "long_talk_is_never_cut": ([], long_talk_is_never_cut),
@@ -380,6 +391,7 @@ SCENARIOS = {
     "announcement_plays_when_idle": ([], announcement_plays_when_idle),
     "announcement_respects_quiet_hours": ([], announcement_respects_quiet_hours),
     "volume_by_voice": ([Reply("Vale.")], volume_by_voice),
+    "commands_heard_in_a_noisy_room": ([Reply("Vale.")], commands_heard_in_a_noisy_room),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),
 }
 

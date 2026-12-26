@@ -31,12 +31,37 @@ class CommandRecognizer:
         self._model = vosk.Model(str(model_dir))
         self._grammar = json.dumps(vocabulary(), ensure_ascii=False)
 
-    def recognise(self, pcm16k: bytes) -> str:
-        """The sure words heard, in order; "" when nothing was sure."""
+    def stream(self) -> "CommandStream":
+        return CommandStream(self)
+
+    def _recognizer(self):
         recognizer = self._vosk.KaldiRecognizer(self._model, 16000, self._grammar)
         recognizer.SetWords(True)
+        return recognizer
+
+    def recognise(self, pcm16k: bytes) -> str:
+        """The sure words heard, in order; "" when nothing was sure."""
+        recognizer = self._recognizer()
         recognizer.AcceptWaveform(PADDING + pcm16k + PADDING)
-        words = json.loads(recognizer.FinalResult()).get("result", [])
-        if any(word["conf"] < MIN_WORD_CONFIDENCE for word in words):
-            return ""
-        return " ".join(word["word"] for word in words)
+        return sure_words(json.loads(recognizer.FinalResult()))
+
+
+def sure_words(result: dict) -> str:
+    words = result.get("result", [])
+    if any(word["conf"] < MIN_WORD_CONFIDENCE for word in words):
+        return ""
+    return " ".join(word["word"] for word in words if word["word"] != "[unk]")
+
+
+class CommandStream:
+    """Continuous recognition over a turn: Vosk finds where each phrase ends itself, which holds up in a noisy
+    room and over the speaker's own voice better than an energy threshold."""
+
+    def __init__(self, recognizer: CommandRecognizer) -> None:
+        self._recognizer = recognizer._recognizer()
+
+    def feed(self, pcm16k: bytes) -> str | None:
+        """The sure words of a phrase that just ended, "" if nothing sure, None while one goes on."""
+        if not self._recognizer.AcceptWaveform(pcm16k):
+            return None
+        return sure_words(json.loads(self._recognizer.Result()))
