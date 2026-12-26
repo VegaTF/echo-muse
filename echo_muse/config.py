@@ -43,7 +43,7 @@ def load_settings() -> Settings:
         quiet_hours=os.environ.get("QUIET_HOURS", "23:00-08:00"),
         presence_hosts=tuple(host for host in os.environ.get("PRESENCE_HOSTS", "").split(",") if host.strip()),
         state_dir=Path(os.environ.get("STATE_DIR", "/var/lib/echo-muse")),
-        echo_adb=os.environ.get("ECHO_ADB", f"{echo_host}:5555"),
+        echo_adb=os.environ.get("ECHO_ADB") or f"{echo_host}:5555",
         notify_command=os.environ.get("NOTIFY_COMMAND", ""),
         save_false_wakes=os.environ.get("SAVE_FALSE_WAKES", "0").lower() in ("1", "true", "yes"),
     )

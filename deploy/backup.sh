@@ -9,6 +9,8 @@ BACKUP_DIR=${BACKUP_DIR:-/var/backups/echo-muse}
 BACKUP_KEEP=${BACKUP_KEEP:-14}
 STATE_DIR=${STATE_DIR:-/var/lib/echo-muse}
 ECHO_ADB=${ECHO_ADB:-${ECHO_HOST:+$ECHO_HOST:5555}}
+# The account whose adb key the Echo trusts.
+export HOME=${ADB_HOME:-$HOME}
 
 umask 077
 work=$(mktemp -d)

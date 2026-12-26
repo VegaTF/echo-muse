@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Installs the bridge as a service on this host. Safe to run again after an update.
+#   sudo ./install.sh
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")" && pwd)
+VENV=${MUSEGADGET_VENV:-/opt/musegadget/venv}
+PYTHON="$VENV/bin/python"
+CONF_DIR=/etc/echo-muse
+CONF="$CONF_DIR/echo-muse.conf"
+CONTROL_GROUP=${CONTROL_GROUP:-muse}
+VOSK_MODEL=vosk-model-small-es-0.42
+VOSK_URL="https://alphacephei.com/vosk/models/$VOSK_MODEL.zip"
+
+step() { printf '\n==> %s\n' "$1"; }
+fail() { printf 'error: %s\n' "$1" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || fail "run it with sudo"
+[ -x "$PYTHON" ] || fail "no Muse Gadget SDK environment at $VENV: install and pair musegadget first (see README)"
+command -v adb >/dev/null || fail "adb is missing: apt install adb"
+
+step "Python packages"
+# uv often lives in the invoking user's ~/.local/bin, out of sudo's PATH.
+UV=$(command -v uv || { [ -n "${SUDO_USER:-}" ] && sudo -u "$SUDO_USER" bash -lc 'command -v uv'; } || true)
+if [ -n "$UV" ]; then
+    "$UV" pip install -q -p "$PYTHON" -r "$ROOT/requirements.txt"
+else
+    "$PYTHON" -m pip --version >/dev/null 2>&1 || "$PYTHON" -m ensurepip -q
+    "$PYTHON" -m pip install -q -r "$ROOT/requirements.txt"
+fi
+
+step "Speech model for the speaker's own commands"
+if [ ! -d "$ROOT/models/$VOSK_MODEL" ]; then
+    mkdir -p "$ROOT/models"
+    tmp=$(mktemp -d)
+    curl -fsSL "$VOSK_URL" -o "$tmp/model.zip"
+    "$PYTHON" -I -m zipfile -e "$tmp/model.zip" "$ROOT/models/"
+    rm -rf "$tmp"
+fi
+echo "models/$VOSK_MODEL"
+
+step "Wake word library"
+if [ ! -f "$ROOT/build/wakeword/libmuse_wakeword.so" ]; then
+    echo "missing: build it with the SDK's linux/wakeword/build.sh --out $ROOT/build/wakeword (see README)"
+fi
+
+step "Configuration"
+mkdir -p "$CONF_DIR"
+if [ ! -f "$CONF" ]; then
+    install -m 600 "$ROOT/.env.example" "$CONF"
+    echo "created $CONF: fill in ECHO_HOST and MUSE_VM_ID, then: systemctl restart echo-muse"
+else
+    echo "$CONF kept"
+fi
+
+step "The altavoz command"
+getent group "$CONTROL_GROUP" >/dev/null || groupadd --system "$CONTROL_GROUP"
+install -m 755 "$ROOT/bin/altavoz" /usr/local/bin/altavoz
+echo "members of group $CONTROL_GROUP can use it (Muse's account must be one)"
+
+step "Services"
+for unit in echo-muse.service echo-muse-backup.service echo-muse-backup.timer; do
+    sed -e "s|@ROOT@|$ROOT|g" -e "s|@PYTHON@|$PYTHON|g" "$ROOT/deploy/$unit" > "/etc/systemd/system/$unit"
+done
+systemctl daemon-reload
+systemctl enable --now echo-muse-backup.timer >/dev/null
+systemctl enable echo-muse >/dev/null
+if grep -qE '^(ECHO_HOST|MUSE_VM_ID)=$' "$CONF"; then
+    echo "echo-muse enabled; start it once $CONF is filled in"
+else
+    "$ROOT/deploy/restart-when-idle.sh"
+fi

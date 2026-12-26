@@ -11,7 +11,7 @@ RESTART_HASSMIC = "kill -TERM $(pidof hassmic); sleep 3; setprop ctl.restart has
 
 async def adb(*command: str) -> tuple[int, str]:
     # ADB_HOME: the account whose adb key the Echo trusts, when the service runs as another user.
-    env = {**os.environ, "HOME": os.environ.get("ADB_HOME", os.environ.get("HOME", "/root"))}
+    env = {**os.environ, "HOME": os.environ.get("ADB_HOME") or os.environ.get("HOME") or "/root"}
     process = await asyncio.create_subprocess_exec("adb", *command, env=env, stdout=asyncio.subprocess.PIPE,
                                                    stderr=asyncio.subprocess.STDOUT)
     output, _ = await asyncio.wait_for(process.communicate(), ADB_TIMEOUT_SECONDS)
