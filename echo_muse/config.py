@@ -23,6 +23,8 @@ class Settings:
     save_false_wakes: bool = False
     notify_command: str = ""
     wake_model: Path | None = None  # an openWakeWord model in place of the SDK's "Hey Muse"
+    wake_verifier: Path | None = None  # its speaker verifier, trained on the owner's recordings
+    shadow_wake_model: Path | None = None  # a model that only logs where it would have woken the speaker
 
 
 def load_settings() -> Settings:
@@ -38,7 +40,9 @@ def load_settings() -> Settings:
         wake_sensitivity=os.environ.get("WAKE_SENSITIVITY", "default"),
         wake_library=Path(os.environ.get(
             "WAKE_LIBRARY", PROJECT_ROOT / "build" / "wakeword" / "libmuse_wakeword.so")),
-        wake_model=Path(os.environ["WAKE_MODEL"]) if os.environ.get("WAKE_MODEL") else None,
+        wake_model=_optional_path("WAKE_MODEL"),
+        wake_verifier=_optional_path("WAKE_VERIFIER"),
+        shadow_wake_model=_optional_path("SHADOW_WAKE_MODEL"),
         follow_up_seconds=float(os.environ.get("FOLLOW_UP_SECONDS", "5")),
         conversation_seconds=float(os.environ.get("CONVERSATION_SECONDS", "15")),
         max_call_seconds=float(os.environ.get("MAX_CALL_SECONDS", "1800")),
@@ -49,3 +53,7 @@ def load_settings() -> Settings:
         notify_command=os.environ.get("NOTIFY_COMMAND", ""),
         save_false_wakes=os.environ.get("SAVE_FALSE_WAKES", "0").lower() in ("1", "true", "yes"),
     )
+
+
+def _optional_path(name: str) -> Path | None:
+    return Path(os.environ[name]) if os.environ.get(name) else None

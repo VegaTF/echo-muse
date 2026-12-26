@@ -139,6 +139,7 @@ class Bridge:
         self.settings = settings
         self.muse = muse
         self.detector = self._wake_detector(settings)
+        self.shadow = self._shadow_detector(settings)
         self.activity = VoiceActivity()
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
@@ -176,10 +177,18 @@ class Bridge:
         if settings.wake_model:  # a model of your own, such as the "oye mius" one trained in training/
             from .wake_word import OwnWakeWord
             log.info("wake word model: %s", settings.wake_model.name)
-            return OwnWakeWord(settings.wake_model, settings.wake_sensitivity)
+            return OwnWakeWord(settings.wake_model, settings.wake_sensitivity, settings.wake_verifier)
         os.environ.setdefault("MUSE_WAKEWORD_LIBRARY", str(settings.wake_library))
         from musegadget.wakeword import WakeWordDetector
         return WakeWordDetector(sensitivity=settings.wake_sensitivity)
+
+    @staticmethod
+    def _shadow_detector(settings: Settings):
+        if not settings.shadow_wake_model:
+            return None
+        from .wake_word import OwnWakeWord, ShadowWakeWord
+        log.info("shadow wake word model: %s", settings.shadow_wake_model.name)
+        return ShadowWakeWord(OwnWakeWord(settings.shadow_wake_model, "default", settings.wake_verifier))
 
     async def serve_forever(self) -> None:
         background = [asyncio.create_task(job) for job in (
@@ -327,6 +336,8 @@ class Bridge:
                 return  # recording wake word samples: no calls meanwhile
             self.wake_gate.feed(self.activity.is_speech(pcm16k), len(pcm16k) / 32000)
             self.pre_roll.feed(pcm16k)
+            if self.shadow is not None:
+                self.shadow.feed(pcm16k)
             if self._heard_wake_word(pcm16k):
                 # Said again right after being ignored, it is a call over a noisy room (a TV), not chat.
                 repeated = time.monotonic() - self._wake_ignored_at < WAKE_RETRY_SECONDS
