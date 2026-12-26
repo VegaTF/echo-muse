@@ -14,7 +14,7 @@ uv pip install -q --index-strategy unsafe-best-match --extra-index-url https://d
   "torch==2.1.2+cpu" "torchaudio==2.1.2+cpu" piper-phonemize webrtcvad mutagen==1.47.0 torchinfo==1.8.0 \
   torchmetrics==1.2.0 speechbrain==0.5.14 audiomentations==0.33.0 torch-audiomentations==0.11.0 acoustics==0.2.6 \
   tensorflow-cpu==2.8.1 tensorflow_probability==0.16.0 onnx_tf==1.10.0 pronouncing==0.2.0 datasets==2.14.6 \
-  deep-phonemizer==0.0.19 "numpy<1.24" "protobuf<3.21" scipy pyyaml tqdm onnxruntime "setuptools<70"
+  deep-phonemizer==0.0.19 "pyarrow<15" soundfile librosa "numpy<1.24" "protobuf<3.21" scipy pyyaml tqdm onnxruntime "setuptools<70"
 uv pip install -q -e ./openwakeword
 M=openwakeword/openwakeword/resources/models; mkdir -p $M
 for f in embedding_model.onnx embedding_model.tflite melspectrogram.onnx melspectrogram.tflite; do

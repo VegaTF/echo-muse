@@ -4,9 +4,10 @@ Turns an Echo Dot 4 running [echo-dot-assist](https://github.com/Gamer92000/echo
 
 ## Requirements
 
-- The Echo with hassmic configured as `PROTO=wyoming` and `ARGS="-w remote"`.
+- The Echo with hassmic configured as `PROTO=wyoming` and `ARGS="-w remote -D"` (the microphone stays open while a reply plays, so the user can cut it off).
 - `musegadget` installed and paired on this host (`/opt/musegadget`).
 - The Hey Muse library, built with the SDK's `linux/wakeword/build.sh --out build/wakeword`.
+- `vosk` in the musegadget environment and the [vosk-model-small-es-0.42](https://alphacephei.com/vosk/models) model unpacked in `models/`, for the speaker's own commands ("para", "gracias", "vamos a hablar").
 
 ## Configuration
 
@@ -15,7 +16,8 @@ Environment variables (see `.env.example`), read from `/etc/echo-muse/echo-muse.
 - `ECHO_HOST`, `ECHO_PORT`: the Echo's address and Wyoming port.
 - `MUSE_VM_ID`: the leased Muse VM to call.
 - `WAKE_SENSITIVITY`: `low`, `default` or `high`.
-- `FOLLOW_UP_SECONDS`: how long a call keeps listening after a reply.
+- `FOLLOW_UP_SECONDS`: how long a call keeps listening after the wake word or a question from Muse.
+- `CONVERSATION_SECONDS`: the same in conversation mode.
 - `MAX_CALL_SECONDS`: hard limit for one call.
 
 ## Run
@@ -25,4 +27,4 @@ sudo cp deploy/echo-muse.service /etc/systemd/system/
 sudo systemctl enable --now echo-muse
 ```
 
-Tests: `python3 -m unittest discover tests`.
+Tests: `python3 -m unittest discover tests`. End-to-end scenarios with a simulated Echo and Muse (needs the local Piper voice on port 10200): `/opt/musegadget/venv/bin/python -m scenarios.run`.
