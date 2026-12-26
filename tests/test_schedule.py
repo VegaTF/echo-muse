@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from echo_muse.schedule import Alarms, parse_clock, parse_duration
+from echo_muse.schedule import Alarms, next_on_days, parse_clock, parse_days, parse_duration
 
 
 class ParseTest(unittest.TestCase):
@@ -59,6 +59,60 @@ class AlarmsTest(unittest.TestCase):
     def test_a_corrupt_file_starts_empty(self):
         self.path.write_text("{not json")
         self.assertEqual(Alarms(self.path).pending(), [])
+
+
+
+class RepeatTest(unittest.TestCase):
+    def test_day_sets(self):
+        self.assertEqual(parse_days("diario"), "0123456")
+        self.assertEqual(parse_days("laborables"), "01234")
+        self.assertEqual(parse_days("entre semana"), "01234")
+        self.assertEqual(parse_days("fin de semana"), "56")
+        self.assertEqual(parse_days("lunes,miércoles,viernes"), "024")
+        self.assertEqual(parse_days("l,x,v"), "024")
+        self.assertEqual(parse_days("sábado domingo"), "56")
+        for bad in ("", "nunca", "lunes,festivo"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_days(bad)
+
+    def test_next_working_day(self):
+        friday_night = datetime(2027, 1, 1, 22, 0)  # a Friday
+        self.assertEqual(next_on_days("07:00", "01234", friday_night), datetime(2027, 1, 4, 7, 0))
+        monday_early = datetime(2027, 1, 4, 6, 0)
+        self.assertEqual(next_on_days("07:00", "01234", monday_early), datetime(2027, 1, 4, 7, 0))
+
+    def test_a_repeating_alarm_comes_back_after_ringing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            alarms = Alarms(Path(folder) / "alarms.json")
+            first = datetime(2027, 1, 4, 7, 0)
+            alarms.add(first.timestamp(), "trabajo", "alarm", clock="07:00", days="01234")
+            rung = alarms.due(first.timestamp() + 1)
+            self.assertEqual([a.label for a in rung], ["trabajo"])
+            (again,) = alarms.pending()
+            self.assertEqual(datetime.fromtimestamp(again.due), datetime(2027, 1, 5, 7, 0))
+            reloaded = Alarms(Path(folder) / "alarms.json").pending()
+            self.assertEqual(reloaded[0].days, "01234")
+
+    def test_skip_moves_only_the_next_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            alarms = Alarms(Path(folder) / "alarms.json")
+            monday = datetime(2027, 1, 4, 7, 0)
+            alarm = alarms.add(monday.timestamp(), "", "alarm", clock="07:00", days="01234")
+            self.assertEqual(alarms.skip(alarm.id, now=datetime(2027, 1, 3, 23, 0)), 1)
+            self.assertEqual(datetime.fromtimestamp(alarms.pending()[0].due), datetime(2027, 1, 5, 7, 0))
+
+    def test_skipping_a_one_off_alarm_cancels_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            alarms = Alarms(Path(folder) / "alarms.json")
+            alarm = alarms.add(datetime(2027, 1, 4, 7, 0).timestamp(), "", "alarm")
+            self.assertEqual(alarms.skip(alarm.id, now=datetime(2027, 1, 3, 23, 0)), 1)
+            self.assertEqual(alarms.pending(), [])
+
+    def test_alarms_saved_before_repeats_still_load(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "alarms.json"
+            path.write_text('[{"id": "a1", "due": 1.0, "label": "", "kind": "timer"}]')
+            self.assertEqual(Alarms(path).pending()[0].days, "")
 
 
 if __name__ == "__main__":

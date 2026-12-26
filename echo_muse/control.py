@@ -7,7 +7,9 @@ import os
 import time
 from datetime import datetime
 
-from .schedule import parse_clock, parse_duration
+from .schedule import next_on_days, parse_clock, parse_days, parse_duration
+
+DAY_LETTERS = "LMXJVSD"
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +22,10 @@ def describe(seconds: float) -> str:
     minutes, secs = divmod(rest, 60)
     parts = [f"{hours} h"] * bool(hours) + [f"{minutes} min"] * bool(minutes) + [f"{secs} s"] * bool(secs)
     return " ".join(parts) or "0 s"
+
+
+def repeats(days: str) -> str:
+    return f", repeats {''.join(DAY_LETTERS[int(day)] for day in days)}" if days else ""
 
 
 class Control:
@@ -39,9 +45,21 @@ class Control:
             alarm = announcer.alarms.add(time.time() + seconds, str(request.get("label", "")), "timer")
             return {"result": f"timer {alarm.id} in {describe(seconds)}"}
         if command == "alarm":
-            when = parse_clock(str(request.get("time", "")), datetime.now())
-            alarm = announcer.alarms.add(when.timestamp(), str(request.get("label", "")), "alarm")
-            return {"result": f"alarm {alarm.id} at {when:%H:%M} on {when:%d/%m}"}
+            clock, repeat = str(request.get("time", "")), str(request.get("repeat", "")).strip()
+            days = parse_days(repeat) if repeat else ""
+            when = next_on_days(clock, days, datetime.now()) if days else parse_clock(clock, datetime.now())
+            alarm = announcer.alarms.add(when.timestamp(), str(request.get("label", "")), "alarm",
+                                         clock=f"{when:%H:%M}" if days else "", days=days)
+            return {"result": f"alarm {alarm.id} at {when:%H:%M} on {when:%d/%m}" + repeats(days)}
+        if command == "skip":
+            skipped = announcer.alarms.skip(str(request.get("which", "")))
+            return {"result": f"{skipped} skipped once"}
+        if command == "snooze":
+            minutes = int(request.get("minutes", 9))
+            if not 1 <= minutes <= 120:
+                raise ValueError("snooze between 1 and 120 minutes")
+            again = announcer.snooze(minutes)
+            return {"result": f"snoozed {minutes} min as {again.id}" if again else "nothing rang lately"}
         if command == "cancel":
             removed = announcer.alarms.cancel(str(request.get("which", "")))
             stopped = announcer.stop_ringing() if request.get("which") == "all" else False
@@ -49,7 +67,8 @@ class Control:
         if command == "list":
             now = time.time()
             return {"result": [f"{a.kind} {a.id} '{a.label}' in {describe(a.due - now)}"
-                               f" ({datetime.fromtimestamp(a.due):%H:%M})" for a in announcer.alarms.pending()]}
+                               f" ({datetime.fromtimestamp(a.due):%a %d/%m %H:%M}){repeats(a.days)}"
+                               for a in announcer.alarms.pending()]}
         if command == "volume":
             steps = int(request.get("steps", 0))
             await self.bridge.change_volume(steps)
