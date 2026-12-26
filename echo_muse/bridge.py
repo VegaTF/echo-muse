@@ -24,8 +24,10 @@ from .commands import RING_VOCABULARY, CommandRecognizer
 from .stt import UtteranceSegmenter
 from .wake_gate import WakeGate
 from .false_wakes import FalseWakeLog, PreRoll
+from .health import Health, command_notifier
 
 WAKE_RETRY_SECONDS = 8
+HEALTH_CHECK_SECONDS = 30
 RING_REPLY_SECONDS = 6  # after the wake word silences an alarm: time to say "pospón" or "para"
 from .turn import Next, TurnState
 from .wyoming import encode_event, read_event
@@ -144,6 +146,7 @@ class Bridge:
         self._forced_wake = False  # the test hook's wake skips the gate
         self._wake_ignored_at = float("-inf")
         self.pre_roll = PreRoll()
+        self.health = Health(command_notifier(settings.notify_command))
         self.false_wakes = FalseWakeLog(settings.state_dir / "false-wakes") if settings.save_false_wakes else None
         self.injected = bytearray()
         self.writer: asyncio.StreamWriter | None = None
@@ -163,7 +166,8 @@ class Bridge:
 
     async def serve_forever(self) -> None:
         background = [asyncio.create_task(job) for job in (
-            self.announcer.run(), self.announcer.watch_alarms(), self.control.serve(), self.phrases.get(FAILURE_PHRASE))]
+            self.announcer.run(), self.announcer.watch_alarms(), self.control.serve(), self.phrases.get(FAILURE_PHRASE),
+            self._watch_health())]
         try:
             await self._keep_echo_link()
         finally:
@@ -176,11 +180,19 @@ class Bridge:
                 await self._serve_echo()
             except (OSError, ConnectionError, asyncio.IncompleteReadError) as error:
                 log.warning("Echo link lost (%s); retrying in 3 s", error)
+            self.health.echo_down(time.monotonic())
             await asyncio.sleep(3)
+
+    async def _watch_health(self) -> None:
+        self.health.echo_down(time.monotonic())  # until the first connection
+        while True:
+            await asyncio.sleep(HEALTH_CHECK_SECONDS)
+            await self.health.check(time.monotonic())
 
     async def _serve_echo(self) -> None:
         reader, writer = await asyncio.open_connection(self.settings.echo_host, self.settings.echo_port)
         log.info("connected to the Echo at %s", self.settings.echo_host)
+        self.health.echo_up(time.monotonic())
         writer.write(encode_event("run-satellite"))
         await writer.drain()
         self.writer = writer
@@ -407,6 +419,7 @@ class Bridge:
         reason = "error"
         try:
             session = await self.muse.ensure()
+            self.health.muse_ok()
             turn.call = self.muse.new_call(session, on_event=lambda event: self._on_muse_event(turn, event),
                                            follow_up_seconds=CALL_IDLE_BACKSTOP_SECONDS,
                                            max_call_seconds=self.settings.max_call_seconds)
@@ -422,6 +435,7 @@ class Bridge:
             raise
         except Exception as error:
             log.exception("voice call failed: %s", type(error).__name__)
+            self.health.muse_failed()
             await self.muse.close()
         finally:
             turn.output.end()

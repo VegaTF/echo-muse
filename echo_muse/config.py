@@ -21,6 +21,7 @@ class Settings:
     echo_adb: str = ""
     control_socket: Path = Path("/run/echo-muse/control.sock")
     save_false_wakes: bool = False
+    notify_command: str = ""
 
 
 def load_settings() -> Settings:
@@ -43,5 +44,6 @@ def load_settings() -> Settings:
         presence_hosts=tuple(host for host in os.environ.get("PRESENCE_HOSTS", "").split(",") if host.strip()),
         state_dir=Path(os.environ.get("STATE_DIR", "/var/lib/echo-muse")),
         echo_adb=os.environ.get("ECHO_ADB", f"{echo_host}:5555"),
+        notify_command=os.environ.get("NOTIFY_COMMAND", ""),
         save_false_wakes=os.environ.get("SAVE_FALSE_WAKES", "0").lower() in ("1", "true", "yes"),
     )
