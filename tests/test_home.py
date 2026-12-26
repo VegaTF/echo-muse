@@ -3,13 +3,17 @@ import unittest
 
 from echo_muse.home import Home, HomeError
 
-LIGHT = {"power", "brightness", "color"}
+POWER = {"power": {"turnOn", "turnOff"}}
+LIGHT = {**POWER, "brightness": {"setBrightness"}, "color": {"setColor"}}
+WHITE = {"colorTemperature": {"setColorTemperature"}}
 DEVICES = [
-    {"id": "e1", "name": "Bombilla", "category": "LIGHT", "features": LIGHT | {"colorTemperature"}},
-    {"id": "e2", "name": "Bombilla", "category": "LIGHT", "features": LIGHT | {"colorTemperature"}},
+    {"id": "e1", "name": "Bombilla", "category": "LIGHT", "features": {**LIGHT, **WHITE}},
+    {"id": "e2", "name": "Bombilla", "category": "LIGHT", "features": {**LIGHT, **WHITE}},
     {"id": "e3", "name": "Techo", "category": "LIGHT", "features": LIGHT},
-    {"id": "e4", "name": "Luz del salón", "category": "LIGHT", "features": {"power", "brightness"}},
-    {"id": "e5", "name": "aire", "category": "THERMOSTAT", "features": {"power", "thermostat"}},
+    {"id": "e4", "name": "Luz del salón", "category": "LIGHT", "features": {**POWER, "brightness": {"setBrightness"}}},
+    {"id": "e5", "name": "aire", "category": "THERMOSTAT",
+     "features": {**POWER, "thermostat": {"setTargetSetpoint", "setThermostatMode"}}},
+    {"id": "e6", "name": "Puerta", "category": "SMARTLOCK", "features": {"lock": {"lock", "unlock"}}},
 ]
 
 
@@ -20,6 +24,7 @@ ROUTINES = {
     "Luz ambiente": [("Alexa.SmartHome.Batch", {"target": "ent3", "operations": [{"type": "turnOn"}]}),
                      ("Alexa.SmartHome.Batch", {"target": "ent4", "operations": [{"type": "setBrightness",
                                                                                    "brightness": 30}]})],
+    "Cerrar": [("Alexa.SmartHome.Batch", {"target": "ent6", "operations": [{"type": "lock"}]})],
     "Vieja": [("Alexa.SmartHome.Batch", {"target": "gone", "operations": [{"type": "turnOff"}]}),
               ("Alexa.Weather.Play", {})],
 }
@@ -46,8 +51,23 @@ def run(coroutine):
 
 
 class HomeTest(unittest.TestCase):
-    def test_lists_devices(self):
-        self.assertEqual(run(Home(FakeAlexa()).names())[0], "Bombilla (luz)")
+    def test_lists_devices_with_what_each_can_do(self):
+        listed = run(Home(FakeAlexa()).names())
+        self.assertEqual(listed[0], "Bombilla (luz): encender, apagar, brillo, color, blanco")
+        self.assertIn("aire (termostato): encender, apagar, temperatura, modo", listed)
+
+    def test_a_device_of_a_kind_never_seen_still_shows_its_operations(self):
+        self.assertIn("Puerta (smartlock): lock, unlock", run(Home(FakeAlexa()).names()))
+
+    def test_runs_any_operation_the_device_announces(self):
+        alexa = FakeAlexa()
+        self.assertEqual(run(Home(alexa).operate("puerta", "lock")), "Puerta: lock hecho")
+        self.assertEqual(alexa.sent, [{"endpointId": "e6", "featureName": "lock", "featureOperationName": "lock"}])
+
+    def test_an_operation_it_does_not_announce(self):
+        with self.assertRaises(HomeError) as error:
+            run(Home(FakeAlexa()).operate("puerta", "turnOn"))
+        self.assertIn("lock, unlock", str(error.exception))
 
     def test_names_match_without_case_or_accents(self):
         alexa = FakeAlexa()
@@ -126,7 +146,12 @@ class MoreFeaturesTest(unittest.TestCase):
 
 class RoutineTest(unittest.TestCase):
     def test_lists_routines(self):
-        self.assertEqual(run(Home(FakeAlexa()).routine_names()), ["Luz ambiente", "Vieja"])
+        self.assertEqual(run(Home(FakeAlexa()).routine_names()), ["Luz ambiente", "Cerrar", "Vieja"])
+
+    def test_a_step_with_an_operation_the_device_announces(self):
+        alexa = FakeAlexa()
+        self.assertEqual(run(Home(alexa).routine("cerrar")), "Rutina Cerrar hecha")
+        self.assertEqual(alexa.sent[0]["featureOperationName"], "lock")
 
     def test_runs_its_smart_home_steps(self):
         alexa = FakeAlexa()

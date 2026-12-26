@@ -35,7 +35,9 @@ dispositivo):
 - `altavoz decir "texto"`: para avisarme de algo por tu cuenta. De noche no suena salvo con `--urgente`.
 - `altavoz volumen +2` o `-2`. `altavoz bluetooth`: deja emparejar un móvil 2 minutos.
 - La música del móvil (pausa, siguiente) la controla el altavoz solo: no hagas nada si te lo pido mientras suena.
-- Domótica: `altavoz casa lista` para ver los aparatos, `altavoz casa enciende|apaga <nombre>`,
+- Domótica: `altavoz casa lista` para ver los aparatos y lo que sabe hacer cada uno (míralo cuando no conozcas un
+  aparato: lo que añada en Alexa aparece ahí solo). Lo que salga con su nombre en inglés (lock, unlock...) se hace
+  con `altavoz casa hacer <nombre> <operación>`. Además: `altavoz casa enciende|apaga <nombre>`,
   `altavoz casa brillo <nombre> <0-100>`, `altavoz casa color <nombre> <color>` (rojo, azul, blanco cálido...),
   `altavoz casa temperatura <nombre> <16-30>` y `altavoz casa modo <nombre> frío|calor|automático|eco`. Las rutinas
   de Alexa: `altavoz casa rutinas` y `altavoz casa rutina <nombre>` ("activa luz ambiente"). Usa el nombre que más se parezca a lo que pido ("la luz del techo" →

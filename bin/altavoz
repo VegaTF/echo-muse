@@ -18,6 +18,7 @@
   altavoz casa temperatura <nombre> <16-30>
   altavoz casa modo <nombre> frío|calor|automático|eco
   altavoz casa color <nombre> rojo|azul|...|blanco|blanco cálido|blanco frío
+  altavoz casa hacer <nombre> <operación>  any other operation `casa lista` shows (lock, unlock...)
   altavoz casa rutinas                the routines saved in the Alexa app
   altavoz casa rutina <nombre>        run one (its smart home steps)
 """
@@ -72,10 +73,10 @@ def main(args: list[str]) -> int:
     if command == "casa" and rest:
         action = {"lista": "list", "enciende": "on", "apaga": "off", "brillo": "brightness",
                   "temperatura": "temperature", "modo": "mode", "color": "color",
-                  "rutinas": "routines", "rutina": "routine"}.get(rest[0])
+                  "rutinas": "routines", "rutina": "routine", "hacer": "operate"}.get(rest[0])
         if action in ("brightness", "temperature") and len(rest) >= 3 and rest[-1].isdigit():
             return request({"command": "home", "action": action, "name": " ".join(rest[1:-1]), "value": int(rest[-1])})
-        if action == "mode" and len(rest) >= 3:
+        if action in ("mode", "operate") and len(rest) >= 3:
             return request({"command": "home", "action": action, "name": " ".join(rest[1:-1]), "value": rest[-1]})
         if action == "color" and len(rest) >= 3:
             size = 2 if len(rest) >= 4 and rest[-2].lower() == "blanco" else 1  # "blanco cálido" is two words

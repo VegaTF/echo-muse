@@ -10,10 +10,19 @@ log = logging.getLogger(__name__)
 
 CATEGORIES = {"LIGHT": "luz", "SMARTPLUG": "enchufe", "SWITCH": "interruptor", "THERMOSTAT": "termostato",
               "FAN": "ventilador", "AIR_CONDITIONER": "aire", "TV": "tele", "SPEAKER": "altavoz"}
+# Echos, phones with the Alexa app and the like: in the account, but not something to switch.
+NOT_DEVICES = {"ALEXA_VOICE_ENABLED", "MOBILE_PHONE", "COMPUTER", "TABLET", "OTHER_ALEXA"}
+# Features that are bookkeeping, not something to ask for (a Matter device's pairing details).
+HIDDEN_FEATURES = {"commissionable"}
+# What the commands of this module do with a feature, in the words `casa lista` shows; any other operation a device
+# announces is shown and sent by its own name (`altavoz casa hacer`), so a kind of device never seen still works.
+ABILITIES = {"power": ["encender", "apagar"], "brightness": ["brillo"], "color": ["color"],
+             "colorTemperature": ["blanco"], "thermostat": ["temperatura", "modo"]}
 DEVICES_CACHE_SECONDS = 600
 # The Alexa app's own device query, plus which features each device has.
 LIST_DEVICES = """query listDevices { listEndpoints(listEndpointsInput: {includeHouseholdDevices: true}) { endpoints {
-  endpointId: id friendlyNameObject { value { text } } displayCategories { primary { value } } features { name }
+  endpointId: id friendlyNameObject { value { text } } displayCategories { primary { value } }
+  features { name operations { name } }
   legacyIdentifiers { chrsIdentifier { entityId } } } } }"""
 # A routine's smart home step, as the Alexa app saves it, in this module's terms: (feature, operation, payload keys).
 ROUTINE_OPERATIONS = {"turnOn": ("power", "turnOn", ()), "turnOff": ("power", "turnOff", ()),
@@ -46,7 +55,26 @@ class Home:
         self.alexa = alexa
 
     async def names(self) -> list[str]:
-        return [f"{d['name']} ({CATEGORIES[d['category']]})" for d in await self.alexa.devices()]
+        """Each device with what it can do, as Alexa describes it now: a new device needs nothing here."""
+        listed = []
+        for device in await self.alexa.devices():
+            kind = CATEGORIES.get(device["category"], device["category"].lower().replace("_", " "))
+            abilities = []
+            for feature, operations in device["features"].items():
+                abilities += ABILITIES.get(feature, sorted(operations))
+            listed.append(f"{device['name']} ({kind}): {', '.join(abilities) or 'solo lectura'}")
+        return listed
+
+    async def operate(self, name: str, operation: str) -> str:
+        """Any operation without a value the device announces (lock, unlock, a toggle...), sent by its own name."""
+        devices = await self._find(name)
+        requests = [{"endpointId": d["id"], "featureName": feature, "featureOperationName": operation}
+                    for d in devices for feature, operations in d["features"].items() if operation in operations]
+        if not requests:
+            offered = sorted({op for d in devices for operations in d["features"].values() for op in operations})
+            raise HomeError(f"{devices[0]['name']} no admite {operation!r}; admite: {', '.join(offered)}")
+        await self._set(requests)
+        return f"{devices[0]['name']}: {operation} hecho"
 
     async def power(self, name: str, on: bool) -> str:
         found = await self._find(name)
@@ -116,6 +144,11 @@ class Home:
             device = by_entity.get(payload.get("target"))
             for operation in payload.get("operations") or []:
                 known = ROUTINE_OPERATIONS.get(operation.get("type"))
+                if device is not None and known is None:  # one the device announces: sent as the routine has it
+                    feature = next((f for f, ops in device["features"].items() if operation.get("type") in ops), None)
+                    if feature is not None:
+                        extra = {key: value for key, value in operation.items() if key != "type"}
+                        known = (feature, operation["type"], tuple(extra))
                 if device is None:
                     missing += 1
                 elif known is None:
@@ -173,9 +206,13 @@ class AlexaAccount:
             self._devices = []
             for endpoint in body["data"]["listEndpoints"]["endpoints"]:
                 category = ((endpoint.get("displayCategories") or {}).get("primary") or {}).get("value")
-                if category in CATEGORIES:
+                features = {}
+                for feature in endpoint.get("features") or []:
+                    operations = {operation["name"] for operation in feature.get("operations") or []}
+                    if operations and feature["name"] not in HIDDEN_FEATURES:
+                        features.setdefault(feature["name"], set()).update(operations)
+                if category and category not in NOT_DEVICES and features:
                     name = endpoint["friendlyNameObject"]["value"]["text"]
-                    features = {feature["name"] for feature in endpoint.get("features") or []}
                     entity = ((endpoint.get("legacyIdentifiers") or {}).get("chrsIdentifier") or {}).get("entityId")
                     self._devices.append({"id": endpoint["endpointId"], "name": name, "category": category,
                                           "features": features, "entity": entity})
