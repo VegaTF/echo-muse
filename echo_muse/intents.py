@@ -22,8 +22,12 @@ STOP_WORDS = {word for phrase in STOP_PHRASES for word in phrase.split()}
 GOODBYE_WORDS = {word for phrase in GOODBYE_PHRASES for word in phrase.split()}
 # A goodbye needs one of these: "vale" or "ya" alone may be an answer to Muse.
 GOODBYE_KEYWORDS = {"gracias", "adios", "luego", "esta", "listo", "todo", "mas"}
-CONVERSATION_PHRASES = ("vamos a hablar", "vamos hablar", "modo conversacion", "hablemos", "quiero hablar contigo",
-                        "vamos a charlar", "charlemos")
+# "vamos a charlar", "hablamos un rato", "modo conversación", "quiero hablar contigo"...
+CONVERSATION_VERBS = {"hablar", "charlar", "hablamos", "charlamos", "hablemos", "charlemos", "conversacion", "conversar"}
+CONVERSATION_CUES = {"vamos", "rato", "quiero", "modo", "contigo", "un", "poco"}
+CONVERSATION_ALONE = {"hablemos", "charlemos"}
+# Every word the recognizer may need for these.
+CONVERSATION_PHRASES = tuple(sorted(CONVERSATION_VERBS | CONVERSATION_CUES | {"a"}))
 
 
 def normalise(text: str) -> str:
@@ -36,11 +40,11 @@ def classify(text: str) -> Intent:
     phrase = normalise(text)
     if not phrase:
         return Intent.NONE
-    if any(trigger in phrase for trigger in CONVERSATION_PHRASES):
+    words = set(phrase.split())
+    if words & CONVERSATION_VERBS and (words & CONVERSATION_CUES or phrase in CONVERSATION_ALONE):
         return Intent.CONVERSATION
     if len(phrase.split()) > MAX_COMMAND_WORDS:
         return Intent.NONE
-    words = set(phrase.split())
     if phrase in STOP_PHRASES or words <= STOP_WORDS - {"vale", "oye", "ya"}:
         return Intent.STOP
     if phrase in GOODBYE_PHRASES or (words <= GOODBYE_WORDS and words & GOODBYE_KEYWORDS):

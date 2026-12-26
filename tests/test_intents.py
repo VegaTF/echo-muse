@@ -14,7 +14,10 @@ class ClassifyTest(unittest.TestCase):
 
     def test_conversation_mode(self):
         self.assertIs(classify("Oye, vamos a hablar un rato de mis planes"), Intent.CONVERSATION)
-        self.assertIs(classify("Modo conversación"), Intent.CONVERSATION)
+        for text in ("Modo conversación", "Vamos a charlar", "vamos charlar un rato", "Hablamos un rato",
+                     "Quiero hablar contigo", "Hablemos", "Charlamos un poco"):
+            self.assertIs(classify(text), Intent.CONVERSATION, text)
+        self.assertIs(classify("hablar"), Intent.NONE)
 
     def test_ordinary_requests_and_long_speech_are_left_to_muse(self):
         self.assertIs(classify("¿Qué tengo mañana en el calendario?"), Intent.NONE)
