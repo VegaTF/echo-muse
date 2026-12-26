@@ -33,5 +33,27 @@ class ClassifyTest(unittest.TestCase):
             self.assertIs(classify(text), Intent.QUIETER, text)
 
 
+
+class SnoozeTest(unittest.TestCase):
+    def test_bare_snooze_is_nine_minutes(self):
+        from echo_muse.intents import snooze_minutes
+        for said in ("pospón", "pos pon", "posponer", "pon"):
+            self.assertEqual(snooze_minutes(said), 9, said)
+
+    def test_exact_minutes(self):
+        from echo_muse.intents import snooze_minutes
+        self.assertEqual(snooze_minutes("pos pon quince minutos"), 15)
+        self.assertEqual(snooze_minutes("posponer veinticinco minutos"), 25)
+        self.assertEqual(snooze_minutes("cinco minutos más"), 5)
+        self.assertEqual(snooze_minutes("pon treinta y cinco minutos más"), 35)
+        self.assertEqual(snooze_minutes("pos pon media hora"), 30)
+        self.assertEqual(snooze_minutes("pos pon una hora"), 60)
+
+    def test_not_a_snooze(self):
+        from echo_muse.intents import snooze_minutes
+        for said in ("para", "gracias", "", "minutos"):
+            self.assertIsNone(snooze_minutes(said), said)
+
+
 if __name__ == "__main__":
     unittest.main()

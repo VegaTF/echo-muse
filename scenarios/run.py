@@ -408,6 +408,32 @@ async def false_wake_is_kept_for_training(s: Scenario) -> None:
     s.check(len(kept) == 1, f"a real call was kept too ({len(kept)} clips)")
 
 
+async def ringing_alarm_snoozed_by_voice(s: Scenario) -> None:
+    s.bridge.announcer.alarms.add(time.time(), "despertar", "alarm")
+    await asyncio.sleep(3)
+    s.check(s.bridge.announcer.ringing, "the alarm did not ring")
+    await s.say("Pospón quince minutos")
+    await asyncio.sleep(1.5)
+    s.check(not s.bridge.announcer.ringing, "still ringing after the snooze")
+    pending = s.bridge.announcer.alarms.pending()
+    s.check(len(pending) == 1 and 14.9 * 60 < pending[0].due - time.time() <= 15 * 60,
+            f"not snoozed 15 min: {[round(a.due - time.time()) for a in pending]}")
+
+
+async def wake_word_then_snooze(s: Scenario) -> None:
+    s.bridge.announcer.alarms.add(time.time(), "", "alarm")
+    await asyncio.sleep(3)
+    s.bridge.detector.armed = True
+    await asyncio.sleep(0.8)
+    s.check(not s.bridge.announcer.ringing, "the wake word did not silence it")
+    await s.say("Pospón")
+    await asyncio.sleep(1.5)
+    pending = s.bridge.announcer.alarms.pending()
+    s.check(len(pending) == 1 and 8.9 * 60 < pending[0].due - time.time() <= 9 * 60,
+            f"not snoozed 9 min: {[round(a.due - time.time()) for a in pending]}")
+    s.check(s.bridge.turn is None, "a Muse call opened")
+
+
 SCENARIOS = {
     "silence_after_wake": ([], silence_after_wake),
     "long_talk_is_never_cut": ([], long_talk_is_never_cut),
@@ -437,6 +463,8 @@ SCENARIOS = {
     "wake_word_mid_sentence_is_ignored": ([Reply("Las cinco.")], wake_word_mid_sentence_is_ignored),
     "wake_word_said_twice_over_a_tv": ([Reply("Dime.")], wake_word_said_twice_over_a_tv),
     "false_wake_is_kept_for_training": ([Reply("Las cinco.")], false_wake_is_kept_for_training),
+    "ringing_alarm_snoozed_by_voice": ([], ringing_alarm_snoozed_by_voice),
+    "wake_word_then_snooze": ([], wake_word_then_snooze),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),
 }
 

@@ -58,3 +58,34 @@ def classify(text: str) -> Intent:
     if phrase in GOODBYE_PHRASES or (words <= GOODBYE_WORDS and words & GOODBYE_KEYWORDS):
         return Intent.GOODBYE
     return Intent.NONE
+
+
+# --- snoozing a ringing timer or alarm ------------------------------------------------------------
+
+DEFAULT_SNOOZE_MINUTES = 9
+MAX_SNOOZE_MINUTES = 120
+# "pospón" is not in the recognizer's lexicon: it comes out as "pos pon" (or "pon" alone).
+SNOOZE_VERBS = {"posponer", "pospon", "pos", "pon"}
+NUMBERS = {
+    "un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8,
+    "nueve": 9, "diez": 10, "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15, "dieciseis": 16,
+    "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20, "veintiuno": 21, "veintidos": 22,
+    "veintitres": 23, "veinticuatro": 24, "veinticinco": 25, "veintiseis": 26, "veintisiete": 27, "veintiocho": 28,
+    "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "noventa": 90,
+}
+SNOOZE_PHRASES = (*SNOOZE_VERBS, "minutos", "minuto", "mas", "media", "hora", "horas", "y", *NUMBERS)
+
+
+def snooze_minutes(text: str) -> int | None:
+    """Minutes to snooze for, if the phrase asks for it: "pospón", "pospón 15 minutos", "cinco minutos más"."""
+    words = normalise(text).split()
+    asked = set(words) & SNOOZE_VERBS or {"minutos", "mas"} <= set(words)
+    if not asked:
+        return None
+    if "media" in words and "hora" in words:
+        return 30
+    amount = sum(NUMBERS[word] for word in words if word in NUMBERS)  # "treinta y cinco" adds up
+    if set(words) & {"hora", "horas"}:
+        amount = (amount or 1) * 60
+    minutes = amount or DEFAULT_SNOOZE_MINUTES
+    return max(1, min(MAX_SNOOZE_MINUTES, minutes))

@@ -4,23 +4,30 @@ import logging
 from pathlib import Path
 
 from .config import PROJECT_ROOT
-from .intents import CONVERSATION_PHRASES, GOODBYE_PHRASES, LOUDER_PHRASES, QUIETER_PHRASES, STOP_PHRASES
+from .intents import (CONVERSATION_PHRASES, GOODBYE_PHRASES, LOUDER_PHRASES, QUIETER_PHRASES, SNOOZE_PHRASES,
+                      STOP_PHRASES)
 
 log = logging.getLogger(__name__)
 
 MODEL_DIR = PROJECT_ROOT / "models" / "vosk-model-small-es-0.42"
 # Below this a word is more likely something else that sounds alike ("me paro" heard as "para").
 MIN_WORD_CONFIDENCE = 0.8
+# While an alarm rings a wrong word costs little (a snooze instead of a stop), and the alarm drowns words out.
+LENIENT_MIN_CONFIDENCE = 0.6
 # Accented spellings as the model's lexicon has them; the intents compare without accents.
 ACCENTED = {"parate": "párate", "callate": "cállate", "dejalo": "déjalo", "adios": "adiós", "mas": "más",
-            "esta": "está", "conversacion": "conversación"}
-PADDING = b"\0" * 6400  # 0.2 s of silence each side helps on clipped words
+            "esta": "está", "conversacion": "conversación", "dieciseis": "dieciséis", "veintidos": "veintidós",
+            "veintitres": "veintitrés", "veintiseis": "veintiséis"}
 
 
-def vocabulary() -> list[str]:
-    phrases = (*STOP_PHRASES, *GOODBYE_PHRASES, *CONVERSATION_PHRASES, *LOUDER_PHRASES, *QUIETER_PHRASES)
-    words = {word for phrase in phrases for word in phrase.split()}
+def vocabulary(*phrase_sets) -> list[str]:
+    words = {word for phrases in phrase_sets for phrase in phrases for word in phrase.split()}
     return sorted(ACCENTED.get(word, word) for word in words) + ["[unk]"]
+
+
+# In a turn: what the speaker itself handles. While a timer rings: stopping and snoozing it.
+TURN_VOCABULARY = vocabulary(STOP_PHRASES, GOODBYE_PHRASES, CONVERSATION_PHRASES, LOUDER_PHRASES, QUIETER_PHRASES)
+RING_VOCABULARY = vocabulary(STOP_PHRASES, GOODBYE_PHRASES, SNOOZE_PHRASES)
 
 
 class CommandRecognizer:
@@ -29,39 +36,34 @@ class CommandRecognizer:
         vosk.SetLogLevel(-1)
         self._vosk = vosk
         self._model = vosk.Model(str(model_dir))
-        self._grammar = json.dumps(vocabulary(), ensure_ascii=False)
 
-    def stream(self) -> "CommandStream":
-        return CommandStream(self)
-
-    def _recognizer(self):
-        recognizer = self._vosk.KaldiRecognizer(self._model, 16000, self._grammar)
+    def stream(self, words: list[str] = TURN_VOCABULARY, lenient: bool = False) -> "CommandStream":
+        recognizer = self._vosk.KaldiRecognizer(self._model, 16000, json.dumps(words, ensure_ascii=False))
         recognizer.SetWords(True)
-        return recognizer
-
-    def recognise(self, pcm16k: bytes) -> str:
-        """The sure words heard, in order; "" when nothing was sure."""
-        recognizer = self._recognizer()
-        recognizer.AcceptWaveform(PADDING + pcm16k + PADDING)
-        return sure_words(json.loads(recognizer.FinalResult()))
+        return CommandStream(recognizer, lenient)
 
 
-def sure_words(result: dict) -> str:
-    words = result.get("result", [])
-    if any(word["conf"] < MIN_WORD_CONFIDENCE for word in words):
+def sure_words(result: dict, lenient: bool = False) -> str:
+    """Strict: nothing unless every word is sure, as a wrong "para" would cut Muse off. Lenient: the sure words
+    alone, for a ringing alarm, where "pospón" comes out as an unsure word and a sure "pon"."""
+    words = [word for word in result.get("result", []) if word["word"] != "[unk]"]
+    threshold = LENIENT_MIN_CONFIDENCE if lenient else MIN_WORD_CONFIDENCE
+    unsure = [word for word in words if word["conf"] < threshold]
+    if unsure and not lenient:
         return ""
-    return " ".join(word["word"] for word in words if word["word"] != "[unk]")
+    return " ".join(word["word"] for word in words if word not in unsure)
 
 
 class CommandStream:
     """Continuous recognition over a turn: Vosk finds where each phrase ends itself, which holds up in a noisy
     room and over the speaker's own voice better than an energy threshold."""
 
-    def __init__(self, recognizer: CommandRecognizer) -> None:
-        self._recognizer = recognizer._recognizer()
+    def __init__(self, recognizer, lenient: bool) -> None:
+        self._recognizer = recognizer
+        self._lenient = lenient
 
     def feed(self, pcm16k: bytes) -> str | None:
         """The sure words of a phrase that just ended, "" if nothing sure, None while one goes on."""
         if not self._recognizer.AcceptWaveform(pcm16k):
             return None
-        return sure_words(json.loads(self._recognizer.Result()))
+        return sure_words(json.loads(self._recognizer.Result()), self._lenient)

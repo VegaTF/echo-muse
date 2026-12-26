@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 
-from .chime import alarm_tone, attention_chime
+from .chime import alarm_tone, attention_chime, closing_chime
 from .echo_output import EchoOutput
 from .policy import in_quiet_hours, someone_home
 from .schedule import Alarm, Alarms
@@ -14,6 +14,7 @@ from .tts import PhraseCache, synthesize
 log = logging.getLogger(__name__)
 
 RING_SECONDS = 60       # a timer nobody stops goes quiet after this
+SNOOZE_WINDOW_SECONDS = 600  # how long after it rang an alarm can still be snoozed
 RAMP_SECONDS = 30
 BEEPS_PER_STREAM = 5    # seconds of alarm per playback: one stream, no gaps or light flicker between beeps
 PLAYBACK_MARGIN = 0.4   # the Echo's own buffering
@@ -25,6 +26,7 @@ PACE_LEAD_SECONDS = 0.3  # how far ahead of the speaker the audio is sent
 class Announcement:
     text: str
     alarm: Alarm | None = None
+    chime: bool = False  # only the short confirmation sound
 
 
 class Announcer:
@@ -37,6 +39,8 @@ class Announcer:
         self.queue: asyncio.Queue[Announcement] = asyncio.Queue()
         self.ringing = False
         self._stop_ring = asyncio.Event()
+        self.last_rung: Alarm | None = None
+        self._last_rung_at = float("-inf")
 
     # --- requests --------------------------------------------------------------------------------
 
@@ -55,6 +59,18 @@ class Announcer:
             return True
         return False
 
+    def snooze(self, minutes: int) -> Alarm | None:
+        """Rings the alarm that rang last again in exactly `minutes`, with a short sound as the only answer."""
+        if self.last_rung is None or time.monotonic() - self._last_rung_at > SNOOZE_WINDOW_SECONDS + RING_SECONDS:
+            return None
+        self.stop_ringing()
+        rung = self.last_rung
+        again = self.alarms.add(time.time() + minutes * 60, rung.label, rung.kind)
+        self.last_rung = None
+        log.info("%s %s snoozed %d min as %s", rung.kind, rung.id, minutes, again.id)
+        self.queue.put_nowait(Announcement("", chime=True))
+        return again
+
     # --- background ------------------------------------------------------------------------------
 
     async def watch_alarms(self) -> None:
@@ -70,7 +86,9 @@ class Announcer:
             item = await self.queue.get()
             writer = await self._wait_until_free()
             try:
-                if item.alarm is not None:
+                if item.chime:
+                    await self._play(writer, closing_chime(), 24000)
+                elif item.alarm is not None:
                     await self._ring(writer, item)
                 else:
                     await self._announce(writer, item.text)
@@ -110,6 +128,7 @@ class Announcer:
         spoken = await self.phrases.get(item.text) if item.text else None
         self.ringing = True
         self._stop_ring.clear()
+        self.last_rung, self._last_rung_at = item.alarm, time.monotonic()
         started = time.monotonic()
         give_up = asyncio.get_running_loop().call_later(RING_SECONDS, self._stop_ring.set)
         try:

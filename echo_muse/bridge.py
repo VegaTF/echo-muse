@@ -18,14 +18,15 @@ from .schedule import Alarms
 from .tts import PhraseCache
 from .volume import change_volume
 from .echo_output import EchoOutput
-from .intents import Intent, classify
+from .intents import Intent, classify, snooze_minutes
 from .muse import MuseLink
-from .commands import CommandRecognizer
+from .commands import RING_VOCABULARY, CommandRecognizer
 from .stt import UtteranceSegmenter
 from .wake_gate import WakeGate
 from .false_wakes import FalseWakeLog, PreRoll
 
 WAKE_RETRY_SECONDS = 8
+RING_REPLY_SECONDS = 6  # after the wake word silences an alarm: time to say "pospón" or "para"
 from .turn import Next, TurnState
 from .wyoming import encode_event, read_event
 
@@ -138,6 +139,7 @@ class Bridge:
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
         self.ring_commands = None
+        self._ring_reply_until = 0.0
         self.wake_gate = WakeGate()
         self._forced_wake = False  # the test hook's wake skips the gate
         self._wake_ignored_at = float("-inf")
@@ -224,7 +226,7 @@ class Bridge:
             pcm16k, self.injected[:len(pcm16k)] = bytes(self.injected[:len(pcm16k)]).ljust(len(pcm16k), b"\0"), b""
         turn = self.turn if self.turn is not None and self.turn.active else None
         if turn is None:
-            if self.announcer.ringing:
+            if self.announcer.ringing or time.monotonic() < self._ring_reply_until:
                 self._while_ringing(pcm16k)
                 return
             self.ring_commands = None
@@ -253,16 +255,26 @@ class Bridge:
         turn.queue_audio(pcm16k)
 
     def _while_ringing(self, pcm16k: bytes) -> None:
-        """The wake word, or "para", silences a timer or alarm."""
-        if self._heard_wake_word(pcm16k):
+        """As on Alexa: the wake word silences a timer or alarm and listens a moment for "para" or "pospón";
+        either also works on its own while it rings."""
+        if self.announcer.ringing and self._heard_wake_word(pcm16k):
             self.announcer.stop_ringing()
+            self._ring_reply_until = time.monotonic() + RING_REPLY_SECONDS
             return
         if self.ring_commands is None:
-            self.ring_commands = self.commands.stream()
+            self.ring_commands = self.commands.stream(RING_VOCABULARY, lenient=True)
         text = self.ring_commands.feed(pcm16k)
-        if text is not None and classify(text) in (Intent.STOP, Intent.GOODBYE):
+        if not text:
+            return
+        minutes = snooze_minutes(text)
+        if minutes is not None:
+            self.announcer.snooze(minutes)
+        elif classify(text) in (Intent.STOP, Intent.GOODBYE):
             self.announcer.stop_ringing()
-            self.ring_commands = None
+        else:
+            return
+        log.info("while ringing heard %r", text)
+        self._ring_reply_until = 0.0
 
     def _maybe_record(self, pcm16k: bytes) -> None:
         if not RECORDING_FLAG.exists():
