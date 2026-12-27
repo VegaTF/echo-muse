@@ -385,7 +385,10 @@ class Bridge:
 
     def _update_ring(self) -> None:
         """An amber breath on the ring while notices wait, as a stock Echo's notifications: seen, never heard."""
-        task = asyncio.get_running_loop().create_task(self.ring.show(bool(self.notices)))
+        try:
+            task = asyncio.get_running_loop().create_task(self.ring.show(bool(self.notices)))
+        except RuntimeError:  # not serving yet: the Echo's connection sets the ring
+            return
         self._background.add(task)
         task.add_done_callback(self._background.discard)
 
