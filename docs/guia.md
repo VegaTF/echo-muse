@@ -43,7 +43,8 @@ Su guía da por hecho Home Assistant. echo-muse no lo usa: en el paso 5 el Echo 
 
 1. Linux actualizado, en la misma red que el Echo y siempre encendido.
 2. Reserva en el router una IP fija para el Echo (y mejor también para el servidor).
-3. Herramientas: `sudo apt install adb curl git` y [`uv`](https://docs.astral.sh/uv/).
+3. Herramientas: `sudo apt install adb curl git ffmpeg` y [`uv`](https://docs.astral.sh/uv/). `ffmpeg` es para que
+   las frases del propio altavoz suenen con la voz de Muse; sin él, usa una voz local.
 4. La zona horaria de tu casa, no UTC (muchos servidores vienen así): `sudo timedatectl set-timezone Europe/Madrid`.
    Alarmas, recordatorios y horas de silencio siguen el reloj del servidor, y Muse lee el mismo.
 
@@ -84,6 +85,9 @@ Lo que hace el instalador está en el [README](../README.md#pasos), en «Qué ha
 **Vas bien si** `journalctl -u echo-muse -f` dice que el Echo está conectado y, al decir "Hey Muse", el anillo se
 enciende y Muse contesta.
 
+El panel queda en `http://<servidor>:8780`. Su contraseña es la de `PANEL_PASSWORD` si la pusiste en la
+configuración; si no, la da `sudo cat /var/lib/echo-muse/panel-password`.
+
 ## 7. Enseñar a Muse
 
 Mándale el mensaje de [docs/muse.md](muse.md) para que sepa que habla desde un altavoz: respuestas cortas, sin
@@ -92,6 +96,7 @@ narrar las acciones y con la orden `altavoz` para temporizadores, alarmas y volu
 ## 8. Opcional
 
 - **Domótica de Alexa:** [docs/casa.md](casa.md).
+- **Spotify, Apple Music o Deezer en el Echo:** [docs/musica.md](musica.md).
 - **Música del móvil:** "Hey Muse, activa el Bluetooth" y empareja el móvil ([docs/echo.md](echo.md#bluetooth)).
 
 ## Si algo falla
@@ -101,5 +106,7 @@ narrar las acciones y con la orden `altavoz` para temporizadores, alarmas y volu
 | No hace caso a "Hey Muse" | `journalctl -u echo-muse -f` mientras lo dices; sube `WAKE_SENSITIVITY` a `high`. |
 | El registro dice que no encuentra el Echo | La IP en `ECHO_HOST`, y que el Echo tenga `PROTO=wyoming` ([docs/echo.md](echo.md)). |
 | Se activa pero Muse no contesta | `MUSE_VM_ID` y que `musegadget vms` funcione; el estado del servicio `musegadget`. |
+| Muse anuncia lo que va a hacer o se enrolla | Vuelve a mandarle el mensaje de [docs/muse.md](muse.md). |
+| «Pon…» no suena en el Echo | Que el Echo salga entre los altavoces de Music Assistant ([docs/musica.md](musica.md)). |
 | Volumen, botones o Bluetooth no responden | `adb connect <ip-del-echo>:5555` desde el servidor y `ADB_HOME` en la configuración. |
 | Quieres volver a Alexa | La guía de echo-dot-assist explica cómo deshacerlo. |

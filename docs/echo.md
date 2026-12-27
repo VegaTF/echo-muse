@@ -19,7 +19,7 @@ ADB_WIFI=1
 | Ajuste | Para qué |
 |---|---|
 | `PROTO=wyoming` | El Echo manda su micrófono al puente por el puerto 16700 en vez de a Home Assistant. |
-| `-w remote` | La palabra de activación ("Oye Muse") la detecta el puente, no el Echo. |
+| `-w remote` | La palabra de activación ("Hey Muse") la detecta el puente, no el Echo. |
 | `-D` | El micrófono sigue abierto mientras suena la respuesta, para que "para" o la palabra corten a Muse. |
 | `ADB_WIFI=1` | `adb` por Wi-Fi: el puente lo usa para el volumen, los botones, el Bluetooth y las copias. Es una consola de administrador sin contraseña: el puente cierra en el Echo `adb`, el micrófono y el puerto de emparejamiento a todo el que no sea su servidor (se vuelve a aplicar en cada conexión; reiniciar el Echo lo quita hasta entonces). Reserva también la IP del servidor en el router. |
 
@@ -49,7 +49,7 @@ Reserva la IP del Echo en el router: `ECHO_HOST` y `ECHO_ADB` apuntan a ella.
 ## Bluetooth
 
 Un móvil emparejado reproduce música en el Echo como en cualquier altavoz Bluetooth, y Muse sigue funcionando.
-Emparejar uno nuevo necesita el protocolo ESPHome del Echo: di "Oye Muse, activa el Bluetooth" (o `altavoz bluetooth`)
+Emparejar uno nuevo necesita el protocolo ESPHome del Echo: di "Hey Muse, activa el Bluetooth" (o `altavoz bluetooth`)
 y el puente cambia el Echo a ESPHome, abre el emparejamiento dos minutos (anillo azul) y lo devuelve a Muse en cuanto
 se empareja un móvil. Mientras tanto Muse no está disponible. Si el puente se detiene a medias, restaura el Echo al
 volver a arrancar.

@@ -20,6 +20,12 @@
   misma; «más» o «todo» sueltos tampoco la cierran.
 - Tras el «Vale» de una acción, la llamada se cierra al momento, sin esperar a que Muse termine.
 - Lo que hablas con el altavoz va a un chat propio de Muse, aparte del principal.
+- Tras el «Vale», Muse termina en silencio y ya no manda su respuesta al móvil como notificación.
+- Peticiones que acaban en una palabra de orden («pon un temporizador… para el té») van a Muse y no cortan la
+  llamada; con una tele de fondo las órdenes siguen funcionando.
+- «Sube el volumen» funciona siempre, también cuando el reconocedor duda del «el».
+- «Para» pausa la música aunque Muse ya esté preparando su respuesta.
+- Lo que Muse anuncia antes de actuar («voy a activar el temporizador…») no se oye ni a medias.
 - README con lo que está probado y lo que no.
 
 ## 0.1.0 (27/12/2026)

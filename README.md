@@ -159,6 +159,8 @@ Se puede ejecutar las veces que haga falta y no pisa tu configuración.
 ## Privacidad y seguridad
 
 - El micrófono del Echo solo llega a tu servidor. A Muse solo va lo que dices después de la palabra de activación.
+- Quien hable al altavoz habla con tu Muse, con tu calendario y tus mensajes, como un Alexa con tu cuenta. Tenlo en
+  cuenta con invitados.
 - Tu contraseña de Amazon no se guarda, solo la sesión, legible solo por root.
 - El panel pide contraseña y frena los intentos repetidos. Va por HTTP: ábrelo en casa o por VPN, nunca desde
   Internet ([docs/panel.md](docs/panel.md)).
