@@ -19,9 +19,31 @@ costes de API.
 
 ## Así se usa
 
+Dices «Hey Muse» y hablas como con una persona. Al otro lado está tu Muse, con todo lo que ya sabe hacer en tu
+cuenta: tu correo, tu calendario, Notion, tus compras. Desde la cocina, sin sacar el móvil.
+
+### Tu día, con Muse
+
 | Dices | Qué pasa |
 |---|---|
-| «Hey Muse, ¿qué tengo mañana?» | Te lo dice y cuelga. Si Muse te pregunta algo, sigue escuchando. |
+| «Hey Muse, ¿qué tengo mañana?» | Te lee tu calendario y cuelga. |
+| «¿Cuándo es mi próximo turno?» | «Mañana, de ocho a cuatro.» |
+| «Mueve el dentista al jueves a las cinco» | Cambia la cita en tu calendario. |
+| «¿Me ha escrito alguien del banco?» | Busca en tu correo y te lo resume. |
+| «Contesta a Laura que llego a las nueve» | Le responde desde tu correo. |
+| «Apunta en Notion que hay que llamar al fontanero» | Lo añade a tu página de Notion. |
+| «Busca un regalo para mi madre de menos de 30 euros» | Te cuenta lo que ha encontrado y te manda los enlaces al móvil. |
+| «Cuéntame las noticias de hoy» | Un resumen hablado, corto. |
+
+Muse puede hacer lo que permitan las apps que tengas conectadas en él: correo, calendario, Instagram, Notion,
+GitHub, tiendas y [más](https://ai.meta.com/muse/). echo-muse no añade ni quita nada: es tu Muse, con voz en casa.
+Recuerda lo que hablas con él, y lo que es mejor tenerlo por escrito, como una lista o un enlace, te lo manda al
+móvil.
+
+### El altavoz de siempre
+
+| Dices | Qué pasa |
+|---|---|
 | «Enciende la luz» | «Vale.» Y nada más. |
 | «Pon un temporizador de diez minutos» | «Diez minutos.» Suena como un despertador. |
 | «Despiértame los laborables a las siete» | Una alarma que se repite. «Mañana no me despiertes» se salta una. |
@@ -49,8 +71,8 @@ primer momento. Lo que añadas en la app de Alexa aparece solo.
 falló mientras no estabas, el anillo respira en ámbar, como las notificaciones de Alexa, y te lo cuenta la próxima
 vez que lo llames.
 
-**Un panel para todo.** Desde el móvil o el ordenador: estado, avisos, agenda, aparatos de casa, música, ajustes e
-inicio de sesión en Amazon, sin terminal.
+**Un panel para todo.** En `http://<IP de tu servidor>:8780`, desde el móvil o el ordenador: estado, avisos, agenda,
+aparatos de casa, música, ajustes e inicio de sesión en Amazon, sin terminal.
 
 **El anillo dice la verdad.** Tenue mientras escucha, intenso cuando Muse habla, apagado cuando cuelga.
 
@@ -65,7 +87,7 @@ inicio de sesión en Amazon, sin terminal.
 | Idioma | Español |
 | Música | Apple Music, Spotify, Deezer y más con [Music Assistant](https://www.music-assistant.io/); la del móvil por Bluetooth |
 | Domótica | La de tu cuenta de Alexa: luces, color, brillo, enchufes, termostatos, rutinas |
-| Panel | Web, en tu red o por VPN, con contraseña |
+| Panel | Web en el puerto 8780, en tu red o por una VPN como Tailscale, con contraseña |
 | Varios altavoces | Varios Echos en un mismo servidor, cada uno con sus alarmas |
 | Coste | Ninguno aparte de tus cuentas de Muse y Amazon |
 | Licencia | MIT |
@@ -141,7 +163,7 @@ La [guía de montaje](docs/guia.md) cuenta cada paso en detalle y cómo comproba
    sudo systemctl restart echo-muse-guard echo-muse musegadget
    ```
 5. **Enséñale a Muse** a hablar como un altavoz con las instrucciones de [docs/muse.md](docs/muse.md).
-6. **Abre el panel** en `http://<servidor>:8780`. La contraseña la da `sudo cat /var/lib/echo-muse/panel-password`.
+6. **Abre el panel** en `http://<IP de tu servidor>:8780`. La contraseña la da `sudo cat /var/lib/echo-muse/panel-password`.
    Desde ahí inicias sesión en Amazon para la domótica ([docs/casa.md](docs/casa.md)).
 7. **Conecta tu música** si quieres Apple Music, Spotify o Deezer en el Echo: [docs/musica.md](docs/musica.md).
 
