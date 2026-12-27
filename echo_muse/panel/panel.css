@@ -76,7 +76,7 @@ a { color: inherit; text-decoration-color: var(--accent); text-underline-offset:
 code {
   font: 0.875em ui-monospace, "SF Mono", Menlo, monospace;
   background: var(--accent-soft);
-  padding: 1px 4px;
+  padding: 2px 6px;
   border-radius: 3px;
   word-break: break-all;
 }
