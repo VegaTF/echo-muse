@@ -3,7 +3,8 @@
 Convierte un Amazon Echo Dot 4 en un altavoz para **Muse**, el asistente de IA de Meta: dices la palabra de
 activación, preguntas, te contesta y cuelga, como Alexa, pero es tu Muse, con su memoria, tu calendario y sus
 herramientas. Y hace lo que se le pide a diario a un altavoz: temporizadores y alarmas, volumen, música del móvil por
-Bluetooth y la domótica que ya tenías en Alexa.
+Bluetooth, recordatorios y la domótica que ya tenías en Alexa, también programada. Todo se ve y se ajusta desde un
+panel web.
 
 [![tests](https://github.com/VegaTF/echo-muse/actions/workflows/tests.yml/badge.svg)](https://github.com/VegaTF/echo-muse/actions/workflows/tests.yml)
 
@@ -34,11 +35,13 @@ Sin servicios en la nube propios ni costes de API.
 | "Sube el volumen", "más bajo" | El volumen del propio Echo, con su sonido, sin palabras. |
 | "Pon un temporizador de diez minutos" | Muse lo pone; suena como un despertador. |
 | "Despiértame los laborables a las siete" | Una alarma que se repite. "Mañana no me despiertes" se salta una. |
+| "Recuérdame a las cinco sacar la basura" | Un aviso corto y la frase dicha dos veces, sin alarma. |
 | "Para" / "Pospón quince minutos" mientras suena | La apaga / vuelve a sonar en 15 minutos exactos (9 si no dices cuántos). |
 | "Activa el Bluetooth" | Dos minutos para emparejar un móvil; después vuelve a Muse. |
 | "Para", "continúa", "siguiente", "anterior" con música | Controla la música del móvil, como en Alexa. |
 | "Apaga la luz del techo", "pon el techo en azul", "pon el aire a 23" | Los aparatos de tu cuenta de Alexa, sin un Echo con Alexa ([docs/casa.md](docs/casa.md)). |
 | "Activa la rutina luz ambiente" | Las rutinas que guardes en la app de Alexa. |
+| "Apaga el aire en una hora", "enciende la luz los laborables a las 7" | Domótica programada, aunque el Echo esté apagado. |
 
 Además:
 
@@ -46,7 +49,15 @@ Además:
 - La domótica no se configura aquí: lo que añadas a la app de Alexa (luces, enchufes, termostatos, cerraduras...)
   aparece solo, con lo que sabe hacer cada aparato tal como lo describe Alexa.
 - Si algo falla, lo dice: sin conexión con Muse, sin control del altavoz, o, en la siguiente vez que lo llames, si
-  estuvo caído un rato o no pudo sonar una alarma. Nunca habla por su cuenta para avisar de fallos.
+  estuvo caído un rato, no pudo sonar una alarma o no pudo hacer algo programado. Nunca habla por su cuenta para
+  avisar de fallos: mientras haya avisos pendientes, el anillo respira en ámbar, como las notificaciones de Alexa.
+- Muse también puede dejarte avisos así (`altavoz aviso`): un correo importante, una cita que se ha movido.
+- **Panel web** ([docs/panel.md](docs/panel.md)): estado, avisos, agenda, aparatos, palabra de activación, ajustes e
+  inicio de sesión en Amazon, sin terminal.
+- **Palabra de activación propia**, si tienes un modelo de [openWakeWord](https://github.com/dscripka/openWakeWord)
+  ("Oye mius", en pruebas y aún sin publicar): funciona junto a "Hey Muse", guarda cada llamada etiquetada sola (si
+  después pediste algo o no) y se reentrena desde el panel, opcionalmente para que solo responda a tu voz.
+- **Varios Echos** en un mismo servidor, cada uno con sus alarmas y su panel ([docs/varios-echos.md](docs/varios-echos.md)).
 - El anillo de luz sigue lo que de verdad suena: tenue con la llamada abierta, intenso cuando Muse habla.
 - Muse puede hablar por su cuenta (`altavoz decir`), nunca en las horas de silencio salvo urgencias.
 - Temporizadores y alarmas viven en el equipo del puente: suenan aunque Muse o internet fallen, y sobreviven a un
@@ -55,10 +66,11 @@ Además:
 
 ## Qué no incluye (de momento)
 
-- **Poner música por voz** ("pon música de..."): el Echo reproduce lo que mandes desde el móvil por Bluetooth.
+- **Poner música por voz** ("pon música de..."): el Echo reproduce lo que mandes desde el móvil por Bluetooth, o
+  Spotify, Apple Music o Deezer desde [Music Assistant](docs/musica.md).
 - **Pasos de rutina que no sean de domótica** (el tiempo, la agenda, música): las rutinas de la app de Alexa se
   ejecutan, pero solo sus pasos de domótica. Lo demás se lo puedes pedir a Muse.
-- **Llamadas, intercomunicador entre Echos y reconocimiento de quién habla.**
+- **Llamadas, intercomunicador entre Echos y saber quién de la casa habla.**
 - **Otros idiomas** que no sean español.
 
 ## Qué necesitas
@@ -102,7 +114,8 @@ Resumen para quien ya tiene el Echo desbloqueado; desde cero, la [guía de monta
    sudo systemctl restart echo-muse
    ```
 5. **Enséñale a Muse** a comportarse en el altavoz: [docs/muse.md](docs/muse.md).
-6. **Opcional, domótica**: `sudo echo-muse-alexa-login` ([docs/casa.md](docs/casa.md)).
+6. **Abre el panel** en `http://<servidor>:8780` (la contraseña: `sudo cat /var/lib/echo-muse/panel-password`) e
+   inicia sesión en Amazon si quieres la domótica ([docs/casa.md](docs/casa.md)).
 
 ### Qué hace el instalador
 
@@ -117,6 +130,9 @@ Se puede ejecutar las veces que haga falta; no pisa tu configuración.
 7. Instala y activa los servicios: el puente (aislado con las protecciones de systemd), una regla de cortafuegos que
    impide a la cuenta de Muse llegar al Echo, y una copia de seguridad diaria (04:30, guarda 14 días en
    `/var/backups/echo-muse`). Si ya estaba configurado, reinicia el puente cuando no hay ninguna llamada en curso.
+8. Dice la dirección del panel y dónde está su contraseña.
+
+Otro Echo en el mismo servidor: `sudo ./install.sh --echo salon` ([docs/varios-echos.md](docs/varios-echos.md)).
 
 Registro: `journalctl -u echo-muse -f`. Para actualizar: `git pull && sudo ./install.sh`.
 
@@ -135,6 +151,8 @@ altavoz lista
 altavoz cancelar <id|nombre|todo>
 altavoz saltar <id|nombre>
 altavoz posponer [minutos]
+altavoz recordatorio 17:00 "sacar la basura" [--repetir laborables]
+altavoz aviso "Te ha escrito el casero"
 altavoz decir "La lavadora ha terminado" [--urgente]
 altavoz volumen +2
 altavoz bluetooth
@@ -146,12 +164,17 @@ altavoz casa temperatura <nombre> <16-30>
 altavoz casa modo <nombre> frío|calor|automático|eco
 altavoz casa rutinas | rutina <nombre>
 altavoz casa hacer <nombre> <operación>
+altavoz casa apaga aire --en 1h          # cualquier orden de casa, más tarde
+altavoz casa enciende techo --a 07:00 --repetir laborables
+altavoz --echo salon lista               # con varios Echos, otro que no sea el primero
 ```
 
 ## Seguridad y privacidad
 
 - El micrófono del Echo solo llega al equipo del puente. A Muse solo va lo que dices tras la palabra de activación.
 - Tu contraseña de Amazon no se guarda: solo la sesión, en `/var/lib/echo-muse`, legible solo por root.
+- El panel pide contraseña, firma la sesión, rechaza peticiones de otras webs y frena los intentos repetidos. Va por
+  HTTP: ábrelo desde casa o por VPN, nunca a Internet ([docs/panel.md](docs/panel.md)).
 - adb por Wi-Fi es una consola de administrador sin contraseña: el puente cierra en el Echo adb, el micrófono y el
   puerto de emparejamiento a todo equipo que no sea su servidor. Los primeros segundos tras reiniciar el Echo, hasta
   que el puente conecta, adb queda abierto a la red: reserva en el router las IP del Echo y del servidor.
@@ -179,8 +202,9 @@ puente en marcha, crear `/run/echo-muse/wake` equivale a decir la palabra de act
 
 ## Pendiente
 
-- Palabra de activación "Oye Muse": modelo propio con un verificador entrenado con la voz del dueño, en prueba en
-  paralelo (`SHADOW_WAKE_MODEL`); hasta que esté listo, la del SDK. El entrenamiento se publicará cuando funcione.
+- "Oye mius" sin "Hey Muse": cuando el modelo reentrenado con el uso aguante solo. El entrenamiento del modelo base
+  se publicará entonces.
+- Pedir música por voz a Music Assistant ("pon Pablo Alborán").
 - Modos por instancia de algunos aparatos (velocidad del ventilador del aire) desde Alexa.
 
 ## Licencia

@@ -81,3 +81,10 @@ if grep -qE '^(ECHO_HOST|MUSE_VM_ID)=$' "$CONF"; then
 else
     "$ROOT/deploy/restart-when-idle.sh"
 fi
+
+step "Panel"
+port=$(sed -n 's/^PANEL_PORT=//p' "$CONF" | tail -1)
+if [ "${port:-8780}" != 0 ]; then
+    echo "http://$(hostname -I | awk '{print $1}'):${port:-8780}  (from home or over a VPN; see docs/panel.md)"
+    echo "password: sudo cat /var/lib/echo-muse/panel-password  (made at the first start)"
+fi
