@@ -34,6 +34,7 @@ class EchoOutput:
         self._held: list[tuple[bytes, int]] | None = None  # Muse's voice kept back while it works
         self._held_seconds = 0.0
         self._released_until = 0.0
+        self.voiced = False  # some of Muse's voice has gone out to the Echo
 
     @property
     def queued_bytes(self) -> int:
@@ -46,6 +47,7 @@ class EchoOutput:
             self._held.append((pcm, rate))
             self._held_seconds += len(pcm) / (2 * rate)
             return self.queued_bytes
+        self.voiced = True
         return self._write(pcm, rate)
 
     @property
@@ -70,6 +72,7 @@ class EchoOutput:
         held, self._held = self._held or [], None
         for pcm, rate in held:
             self._write(pcm, rate)
+        self.voiced = self.voiced or bool(held)
         if held:  # all it now has to play, not only what was held: a reply may have been queued before it
             self._released_until = (time.monotonic() + self._clock.pending_bytes() / (2 * self._rate)
                                     + RELEASED_TAIL_SECONDS)

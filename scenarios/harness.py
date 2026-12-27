@@ -159,6 +159,7 @@ class Reply:
     action: dict | list | None = None  # `altavoz` requests Muse runs while working, before it talks
     then: float = 0.0  # Muse still at work this long after its actions, before it talks
     filler_seconds: float = 1.0
+    starts_after: float = 0.8  # from working to its first words
     act_mid_filler: bool = False  # the action runs while the filler's voice still streams, as Muse's often does
 
 
@@ -272,7 +273,7 @@ class FakeCall:
         reply = self.replies.pop(0) if self.replies else Reply("Vale.")
         self.turns.append(reply.text)
         self.on_event(Working(True))
-        await asyncio.sleep(0.8)
+        await asyncio.sleep(reply.starts_after)
         actions = [reply.action] if isinstance(reply.action, dict) else reply.action or []
         if reply.filler and reply.act_mid_filler:
             speaking = asyncio.create_task(self._speak(reply.filler, reply.filler_seconds))

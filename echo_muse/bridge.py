@@ -82,11 +82,11 @@ MUSE_RESPONSE_WAIT_SECONDS = 8  # the sound plus the Echo's playback latency
 MIC_QUEUE_CHUNKS = 400
 
 
-def music_answers(state: str, turn: TurnState, intent: Intent) -> bool:
+def music_answers(state: str, muse_heard: bool, intent: Intent) -> bool:
     """Music words are the speaker's only while music plays (or was paused by voice); "para" pauses it only
-    before Muse said anything, as "Alexa, para" does."""
+    before anything of Muse was heard, as "Alexa, para" does: Muse is often already answering "para" itself."""
     if intent is Intent.STOP:
-        return state == "playing" and not turn.last_reply and not turn.speaking
+        return state == "playing" and not muse_heard
     if intent is Intent.MEDIA_RESUME:
         return state == "paused"
     if intent in (Intent.MEDIA_PAUSE, Intent.MEDIA_NEXT, Intent.MEDIA_PREVIOUS):
@@ -428,9 +428,11 @@ class Bridge:
         """Which music a music word is for, if any: Music Assistant's on this Echo, else a phone's."""
         if intent is not Intent.STOP and not intent.value.startswith("media_"):
             return None
-        if music_answers(await self.echo_player.state(), turn.state, intent):
+        state = await self.echo_player.state()
+        log.debug("music on the Echo: %s", state)
+        if music_answers(state, turn.output.voiced, intent):
             return self.echo_player
-        if music_answers(self.music.state, turn.state, intent):
+        if music_answers(self.music.state, turn.output.voiced, intent):
             return self.music
         return None
 

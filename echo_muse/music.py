@@ -230,7 +230,8 @@ class EchoPlayer:
         try:  # asked before every "para" in a call: a stuck Music Assistant must not hold it up
             player = await asyncio.wait_for(self.music.call("players/get", player_id=await self.find()),
                                             STATE_TIMEOUT_SECONDS)
-        except Exception:  # whatever Music Assistant answers or fails with, a "para" in a call is not lost
+        except Exception as error:  # whatever Music Assistant answers or fails with, a "para" in a call is not lost
+            log.debug("Music Assistant's player state unknown: %r", error)
             return "none"
         return STATES.get(player.get("playback_state"), "none") if isinstance(player, dict) else "none"
 

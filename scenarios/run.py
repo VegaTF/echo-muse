@@ -766,6 +766,33 @@ async def music_assistant_by_voice(s: Scenario) -> None:
     s.check(buttons.presses == [], f"the phone's buttons should be left alone, presses {buttons.presses}")
 
 
+async def para_pauses_the_music_even_if_muse_answers_fast(s: Scenario) -> None:
+    """Muse starts its own reply to "para" before the speaker has made up its mind: nothing of it is heard yet, so
+    "para" is still for the music, as on the real Echo."""
+    player = s.bridge.echo_player = FakeEchoPlayer("playing")
+    music_playing(s)
+    await s.wake("Para")
+    s.check(await s.until_closed(6) is not None, "the call did not close")
+    await asyncio.sleep(0.5)
+    s.check(player.pressed == ["pause"], f"Music Assistant buttons {player.pressed}")
+
+
+async def para_over_muses_answer_leaves_the_music(s: Scenario) -> None:
+    """Music on and Muse answering out loud: "para" cuts Muse, the music goes on (ducked while it spoke)."""
+    player = s.bridge.echo_player = FakeEchoPlayer("playing")
+    music_playing(s)
+    await s.wake("Cuéntame un cuento")
+    for _ in range(60):
+        await asyncio.sleep(0.1)
+        if s.echo.state == "speaking":
+            break
+    await asyncio.sleep(1)
+    await s.say("Para")
+    s.check(await s.until_closed(8) is not None, "'para' should cut the reply and close")
+    s.check(s.muse.calls[0].barged == 1, "Muse should be told to stop speaking")
+    s.check(player.pressed == [], f"the music should go on, Music Assistant buttons {player.pressed}")
+
+
 async def next_song_by_voice(s: Scenario) -> None:
     buttons = music_playing(s)
     await s.wake("Siguiente canción")
@@ -865,6 +892,10 @@ SCENARIOS = {
     "bluetooth_pairing_by_voice": ([Reply("Vale.")], bluetooth_pairing_by_voice),
     "para_pauses_the_music": ([Reply("Vale.")], para_pauses_the_music),
     "music_assistant_by_voice": ([Reply("Vale.")], music_assistant_by_voice),
+    "para_pauses_the_music_even_if_muse_answers_fast": ([Reply("Vale.", starts_after=0.1)],
+                                                        para_pauses_the_music_even_if_muse_answers_fast),
+    "para_over_muses_answer_leaves_the_music": ([Reply("Había una vez...", seconds=15)],
+                                                para_over_muses_answer_leaves_the_music),
     "next_song_by_voice": ([Reply("Vale.")], next_song_by_voice),
     "music_words_without_music_go_to_muse": ([Reply("¿Siguiente qué?")], music_words_without_music_go_to_muse),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),
