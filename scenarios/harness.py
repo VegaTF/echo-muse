@@ -157,6 +157,7 @@ class Reply:
     work_before: float = 0.0         # Muse looks something up before the reply ("Working" with no speech)
     filler: str | None = None        # a short "lo miro" before the work, as Muse does
     action: dict | list | None = None  # `altavoz` requests Muse runs while working, before it talks
+    then: float = 0.0  # Muse still at work this long after its actions, before it talks
 
 
 @dataclass
@@ -211,6 +212,7 @@ class FakeCall:
         self.turns: list[str] = []
         self.barged = 0
         self.ended = False
+        self.cut_while_working = False
         self._speaking = False
         self._cut = asyncio.Event()
 
@@ -228,6 +230,8 @@ class FakeCall:
         finally:
             self.ended = True
             if self._responding is not None:
+                # Hung up before Muse was done: the real Muse would send its answer to the phone instead.
+                self.cut_while_working = not self._responding.done()
                 self._responding.cancel()
 
     async def _run(self, source, output) -> str:
@@ -277,6 +281,7 @@ class FakeCall:
             self._acting.add(acting)
             acting.add_done_callback(self._acting.discard)
             await asyncio.shield(acting)
+        await asyncio.sleep(reply.then)
         await self._speak(reply.text, reply.seconds)
         self.on_event(Working(False))
 

@@ -64,6 +64,10 @@ ECHO_TAIL_SECONDS = 1.5
 COMMAND_SETTLE_SECONDS = 0.7
 # A failure this soon after a call ended was most likely that call's: told at the next one.
 LATE_ACTION_SECONDS = 60.0
+# After "Vale" Muse's call stays open this long at most for Muse to finish: hung up earlier, Muse sends its answer to
+# the phone as a notification.
+FINISH_UNHEARD_SECONDS = 15.0
+LET_GO_SECONDS = 2.0  # a new call waits this much at most for the one finishing to hang up
 # Its words arrive just ahead of its voice: only those of the last moments can be coming back. Longer, and the user's
 # own "para" would be dropped whenever Muse had said "para" earlier in a long answer.
 MUSE_WORDS_SECONDS = 3.0
@@ -117,13 +121,17 @@ class Turn:
         self.deciding = ""  # the first words of a reply held until they tell whether it only announces
         self.drain_pending = False  # a reply ended while held: it counts as played once it is let go and heard
         self.ring = "listening"             # what the Echo's light shows: listening, thinking or speaking
+        self.closed_by_action = False  # a silent action ended it: Muse may still be finishing what it was asked
+        self.finishing = False  # over on the Echo after "Vale"; Muse's call still open, unheard, until Muse is done
+        self.let_go = False     # called again meanwhile: the call finishing is ended at once
 
     @property
     def active(self) -> bool:
-        return self.task is not None and not self.task.done()
+        """Holding the speaker: a turn finishing unheard does not."""
+        return self.task is not None and not self.task.done() and not self.finishing
 
     def send(self, event_type: str, data: dict | None = None) -> None:
-        if not self.writer.is_closing():
+        if not self.writer.is_closing() and not self.finishing:  # over on the Echo: nothing more of it is sent
             self.writer.write(encode_event(event_type, data))
 
     def _playback_started(self) -> None:
@@ -174,13 +182,13 @@ class Turn:
 
     def show_listening(self) -> None:
         # Sent while a reply still plays (duplex) this lights the ring with no wake sound.
-        if self.ring != "listening":
+        if self.ring != "listening" and not self.finishing:
             log.info("ring: %s -> listening", self.ring)
             self.send("detection", {"name": "wake_word"})
             self.ring = "listening"
 
     def show_thinking(self) -> None:
-        if self.ring == "thinking":
+        if self.ring == "thinking" or self.finishing:
             return
         self.show_listening()
         log.info("ring: listening -> thinking")
@@ -236,6 +244,7 @@ class Bridge:
         self.ring = NoticeRing(EchoWeb(settings.echo_host, settings.state_dir / "echo-web.key"))
         self.notices: list[str] = self._load_notices()
         self.call_ended_at = float("-inf")  # when the last call over the speaker ended
+        self.finishing: Turn | None = None  # the last call, after "Vale", until Muse is done
         self._note_time_off()
         self.pairing: asyncio.Task | None = None
         self.music = Music(EchoShell(settings.echo_adb))  # a phone's, over Bluetooth
@@ -326,7 +335,8 @@ class Bridge:
 
     def busy(self) -> bool:
         pairing = self.pairing is not None and not self.pairing.done()
-        return self.turn_active() or self.announcer.ringing or not self.announcer.queue.empty() or pairing
+        return (self.turn_active() or self.finishing is not None or self.announcer.ringing
+                or not self.announcer.queue.empty() or pairing)
 
     def restart_when_idle(self) -> None:
         """For a changed setting: systemd starts the bridge again at once (Restart=always), between calls."""
@@ -467,6 +477,7 @@ class Bridge:
         if turn.acknowledged is None:
             turn.acknowledged = asyncio.get_running_loop().create_task(self._say_done(turn))
         if not turn.state.conversation:
+            turn.closed_by_action = True
             turn.state.close()
             self._advance(turn)
 
@@ -605,6 +616,8 @@ class Bridge:
     def _on_microphone(self, pcm16k: bytes, writer: asyncio.StreamWriter) -> None:
         if self.injected:
             pcm16k, self.injected[:len(pcm16k)] = bytes(self.injected[:len(pcm16k)]).ljust(len(pcm16k), b"\0"), b""
+        if self.finishing is not None:
+            self.finishing.queue_audio(bytes(len(pcm16k)))  # keeps Muse's call going, with nothing of the room in it
         turn = self.turn if self.turn is not None and self.turn.active else None
         if turn is None:
             if self.announcer.ringing or time.monotonic() < self._ring_reply_until:
@@ -776,6 +789,9 @@ class Bridge:
     # --- one turn ------------------------------------------------------------------------------
 
     def _start_turn(self, writer: asyncio.StreamWriter) -> None:
+        previous = self.finishing
+        if previous is not None:
+            previous.let_go = True  # a new call: the last one is not waited for any more
         turn = Turn(writer)
         turn.commands = self.commands.stream()
         turn.wake_audio = b"" if self._forced_wake else self.pre_roll.snapshot()
@@ -783,7 +799,7 @@ class Bridge:
         turn.send("detection", {"name": "wake_word"})
         turn.listen(self.settings.follow_up_seconds)
         self.turn = turn
-        turn.task = asyncio.create_task(self._run_turn(turn))
+        turn.task = asyncio.create_task(self._run_turn(turn, previous))
 
     def _advance(self, turn: Turn) -> None:
         """Re-evaluated whenever Muse stops working, a reply finishes playing or the user says goodbye."""
@@ -804,7 +820,8 @@ class Bridge:
 
     def _on_muse_event(self, turn: Turn, event) -> None:
         if isinstance(event, ResponseStarted):
-            if turn.output.muted and (turn.unmute_next or turn.last_voice is not None and turn.last_voice > turn.muted_at):
+            if turn.output.muted and not turn.finishing and (
+                    turn.unmute_next or turn.last_voice is not None and turn.last_voice > turn.muted_at):
                 turn.output.muted = turn.unmute_next = False  # Muse's to tell, or the answer to what was said next
             if turn.output.holding:
                 # Another reply: the one held was only "voy a mirarlo", this one may be the answer.
@@ -868,8 +885,11 @@ class Bridge:
         turn.state.reply_played()
         self._advance(turn)
 
-    async def _run_turn(self, turn: Turn) -> None:
+    async def _run_turn(self, turn: Turn, previous: Turn | None = None) -> None:
         reason = "error"
+        if previous is not None and previous.task is not None:
+            # Hung up first: two calls at once in the same chat are not something Muse is known to take.
+            await asyncio.wait({previous.task}, timeout=LET_GO_SECONDS)
         try:
             session = await self.muse.ensure()
             self.health.muse_ok()
@@ -893,13 +913,14 @@ class Bridge:
             self.health.muse_failed()
             await self.muse.close()
         finally:
-            self.call_ended_at = time.monotonic()
             if turn.call is not None and turn.call.session_id is not None:
                 self.muse.chat_worked()
-            turn.output.end()
-            if reason != "echo_lost" and not turn.writer.is_closing():
-                await self._end_on_the_echo(turn, reason)
-            log.info("turn ended: %s", reason)
+            if not turn.finishing:  # one that finished unheard was over on the Echo already
+                self.call_ended_at = time.monotonic()
+                turn.output.end()
+                if reason != "echo_lost" and not turn.writer.is_closing():
+                    await self._end_on_the_echo(turn, reason)
+                log.info("turn ended: %s", reason)
             self._keep_if_false_wake(turn)
             self._keep_own_wake(turn)
 
@@ -946,10 +967,37 @@ class Bridge:
             await asyncio.sleep(turn.output.play(*spoken))
         self._update_ring()
 
+    async def _finish_unheard(self, turn: Turn, running: asyncio.Task) -> str:
+        """After "Vale" the Echo is free at once, while Muse's call stays open, unheard, until Muse is done: so its
+        answer stays in the call instead of reaching the phone as a notification."""
+        turn.output.end()
+        await self._end_on_the_echo(turn, "closed")
+        turn.output.muted = True  # whatever Muse says now stays in the call
+        turn.finishing = True
+        self.finishing = turn
+        self.call_ended_at = time.monotonic()
+        log.info("turn ended: closed (Muse finishing unheard)")
+        limit = time.monotonic() + FINISH_UNHEARD_SECONDS
+        try:
+            while (not running.done() and not turn.let_go and time.monotonic() < limit
+                   and (turn.state.working or turn.state.speaking)):
+                await asyncio.wait({running}, timeout=0.1)
+        finally:
+            if self.finishing is turn:
+                self.finishing = None
+        if not running.done():
+            running.cancel()
+        result = (await asyncio.gather(running, return_exceptions=True))[0]
+        if isinstance(result, Exception):
+            log.warning("Muse's call failed while it finished unheard: %s", type(result).__name__)
+        return "closed"
+
     async def _until_closed(self, turn: Turn, running: asyncio.Task) -> str:
         while not running.done():
             now = time.monotonic()
             if turn.deadline is not None and now >= turn.deadline:
+                if turn.closed_by_action and (turn.state.working or turn.state.speaking):
+                    return await self._finish_unheard(turn, running)
                 running.cancel()  # VoiceCall still sends its end-call while cancelled
                 await asyncio.gather(running, return_exceptions=True)
                 if turn.last_voice is not None and not turn.state.closing:

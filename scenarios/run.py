@@ -438,6 +438,40 @@ async def action_needs_no_answer(s: Scenario) -> None:
     s.check(log[-1:] == ["error"] and s.echo.state == "idle", f"the turn should end cleanly, got {log[-4:]}")
 
 
+async def muse_finishes_after_vale_in_its_call(s: Scenario) -> None:
+    """After "Vale" the Echo is free at once, but Muse's call stays open, unheard, until Muse is done: hung up
+    earlier, the real Muse sends its answer to the phone as a notification."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Enciende la lámpara del salón")
+    closed = await s.until_closed(10)
+    s.check(closed is not None and closed < 5, f"the Echo should be free right after \"Vale\", closed at {closed}")
+    await asyncio.sleep(9)  # Muse answers 3 s after acting, for 3 s
+    call = s.muse.calls[0]
+    s.check(call.ended and not call.cut_while_working, "Muse's call should end only once Muse is done")
+    s.check(len(s.echo.played) == 1, f"only \"Vale\" should be heard, playbacks {s.echo.played}")
+    kinds = [kind for _, kind, _ in s.echo.log]
+    after = kinds[len(kinds) - kinds[::-1].index("error"):]
+    s.check(not after and s.echo.state == "idle", f"nothing should reach the Echo after it is over, got {after}")
+
+
+async def wake_while_muse_finishes_starts_afresh(s: Scenario) -> None:
+    """Called again while the last call finishes unheard: that one is let go and the new one is heard."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Enciende la lámpara del salón")
+    await s.until_closed(10)
+    await s.wake("¿Qué hora es?")
+    await s.until_closed(15)
+    s.check(len(s.muse.calls) == 2 and s.muse.calls[0].ended, "the call finishing should be let go")
+    s.check(any(seconds > 1.5 for seconds in s.echo.played),
+            f"the new call's answer should be heard, playbacks {s.echo.played}")
+
+
 async def action_preamble_is_not_heard(s: Scenario) -> None:
     """Muse says "Intento encenderla" before acting: with the action done, only the speaker's "Vale" is heard."""
     changes = []
@@ -776,6 +810,13 @@ SCENARIOS = {
     "volume_by_voice": ([Reply("Vale.")], volume_by_voice),
     "action_needs_no_answer": ([Reply("Hecho, lo he bajado.", action={"command": "volume", "steps": -2})],
                                action_needs_no_answer),
+    "muse_finishes_after_vale_in_its_call": ([Reply("Hecho, la he encendido.", seconds=3.0, then=3.0,
+                                                    action={"command": "volume", "steps": -2})],
+                                             muse_finishes_after_vale_in_its_call),
+    "wake_while_muse_finishes_starts_afresh": ([Reply("Hecho, la he encendido.", seconds=6.0,
+                                                      action={"command": "volume", "steps": -2}),
+                                                Reply("Son las cinco y diez.", seconds=2.0)],
+                                               wake_while_muse_finishes_starts_afresh),
     "action_preamble_is_not_heard": ([Reply("Hecho.", filler="Intento encenderla.",
                                             action={"command": "volume", "steps": -2})], action_preamble_is_not_heard),
     "two_actions_in_one_request": ([Reply("Diez minutos.", seconds=6.0, action=[
