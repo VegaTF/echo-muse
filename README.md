@@ -217,6 +217,11 @@ Se puede ejecutar las veces que haga falta y no pisa tu configuración.
 - [La orden `altavoz`](docs/altavoz.md), la que usa Muse y que también puedes usar tú
 - [Contribuir](docs/desarrollo.md)
 
+## Apoyar el proyecto
+
+echo-muse es gratis y lo seguirá siendo. Si te ha servido y quieres invitarme a un café, puedes hacerlo en
+[Buy Me a Coffee](https://buymeacoffee.com/jorgevega.dev).
+
 ## Licencia
 
 [MIT](LICENSE): úsalo, modifícalo y compártelo, manteniendo el aviso de autoría.
