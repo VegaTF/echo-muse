@@ -16,6 +16,8 @@ MODEL_DIR = PROJECT_ROOT / "models" / "vosk-model-small-es-0.42"
 MIN_WORD_CONFIDENCE = 0.8
 # While an alarm rings a wrong word costs little (a snooze instead of a stop), and the alarm drowns words out.
 LENIENT_MIN_CONFIDENCE = 0.6
+# Short words that join a command's own ("sube el volumen"): unsure, they change nothing about which command it is.
+JOINING_WORDS = {"el", "la", "un", "una", "a", "de"}
 # A closed vocabulary forces any phrase into its words: "...tres minutos para el té" came out as "párate". A command
 # said on its own starts after a pause; this much voice about as loud as it in the second before it means it ended
 # a longer request. A TV or people talking further away are quieter, and leave commands alone.
@@ -78,17 +80,20 @@ def ends_a_longer_phrase(result: dict, levels) -> bool:
 
 
 def sure_words(result: dict, lenient: bool = False, alone: bool = False) -> str:
-    """Strict: nothing unless every word is sure, as a wrong "para" would cut Muse off. Lenient: the sure words
-    alone, for a ringing alarm, where "pospón" comes out as an unsure word and a sure "pon". Alone: a command is a
-    phrase of its own between pauses, so any other word in it ("es para hoy") makes it ordinary speech."""
+    """Strict: nothing unless every word but the joining ones is sure, as a wrong "para" would cut Muse off.
+    Lenient: the sure words alone, for a ringing alarm, where "pospón" comes out as an unsure word and a sure "pon".
+    Alone: a command is a phrase of its own between pauses, so any other word in it ("es para hoy") makes it ordinary
+    speech."""
     if alone and any(word["word"] == "[unk]" for word in result.get("result", [])):
         return ""
     words = [word for word in result.get("result", []) if word["word"] != "[unk]"]
     threshold = LENIENT_MIN_CONFIDENCE if lenient else MIN_WORD_CONFIDENCE
     unsure = [word for word in words if word["conf"] < threshold]
-    if unsure and not lenient:
+    if lenient:
+        return " ".join(word["word"] for word in words if word not in unsure)
+    if any(word["word"] not in JOINING_WORDS for word in unsure):
         return ""
-    return " ".join(word["word"] for word in words if word not in unsure)
+    return " ".join(word["word"] for word in words)
 
 
 class CommandStream:
@@ -115,4 +120,7 @@ class CommandStream:
         if alone and ends_a_longer_phrase(result, self._levels):
             log.debug("%r ended a longer request: left to Muse", result.get("text", ""))
             return ""
-        return sure_words(result, self._lenient, alone)
+        sure = sure_words(result, self._lenient, alone)
+        if not sure and result.get("result"):
+            log.debug("unsure: %s", " ".join(f"{word['word']}({word['conf']:.2f})" for word in result["result"]))
+        return sure

@@ -14,6 +14,11 @@ class SureWordsTest(unittest.TestCase):
     def test_strict_drops_the_whole_phrase_on_one_unsure_word(self):
         self.assertEqual(sure_words(result(("me", 0.5), ("para", 0.95))), "")
 
+    def test_an_unsure_article_does_not_drop_the_whole_phrase(self):
+        # "sube el volumen" on the Echo: "el" comes out at 0.72-0.76 half the time
+        self.assertEqual(sure_words(result(("sube", 1.0), ("el", 0.72), ("volumen", 1.0))), "sube el volumen")
+        self.assertEqual(sure_words(result(("el", 0.5), ("para", 0.6))), "")
+
     def test_lenient_keeps_the_sure_words(self):
         self.assertEqual(sure_words(result(("es", 0.47), ("pon", 0.7)), lenient=True), "pon")
 
