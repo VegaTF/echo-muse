@@ -1,3 +1,5 @@
+<img src="echo_muse/panel/logo.svg" alt="" width="72">
+
 # echo-muse
 
 Convierte un Amazon Echo Dot 4 en un altavoz para **Muse**, el asistente de IA de Meta: dices la palabra de

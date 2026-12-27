@@ -198,7 +198,7 @@ async def security_headers(request, handler):
         "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
         # The font never changes and carries nothing private; everything else is live or behind the session
-        "Cache-Control": "max-age=604800" if request.path.endswith(".woff2") else "no-store"})
+        "Cache-Control": "max-age=604800" if request.path.endswith((".woff2", ".svg")) else "no-store"})
     return response
 
 
@@ -224,6 +224,7 @@ class Panel:
         app.router.add_get("/panel.js", self._static)
         app.router.add_get("/archivo.woff2", self._static)
         app.router.add_get("/favicon.ico", lambda request: web.Response(status=204))
+        app.router.add_get("/logo.svg", self._static)
         app.router.add_post("/api/login", self._login)
         app.router.add_post("/api/logout", self._logout)
         app.router.add_get("/api/status", self._status)
