@@ -49,6 +49,16 @@ class HoldTest(unittest.TestCase):
         self.output.write(b"\x03\x00" * 480)
         self.assertEqual(sum(b"audio-chunk" in sent for sent in self.writer.sent), 1)
 
+    def test_forgotten_it_is_gone_and_the_rest_stays_held(self):
+        self.output.hold()
+        self.output.write(b"\x01\x00" * 480)
+        self.output.forget_held()
+        self.output.write(b"\x02\x00" * 480)  # the rest of the same reply
+        self.assertEqual(self.writer.sent, [])
+        self.output.drop_held()
+        self.output.write(b"\x03\x00" * 480)  # the next reply plays
+        self.assertEqual(sum(b"audio-chunk" in sent for sent in self.writer.sent), 1)
+
     def test_the_speakers_own_sounds_are_never_held(self):
         self.output.hold()
         self.output.play(b"\x01\x00" * 480)

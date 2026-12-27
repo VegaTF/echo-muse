@@ -158,6 +158,8 @@ class Reply:
     filler: str | None = None        # a short "lo miro" before the work, as Muse does
     action: dict | list | None = None  # `altavoz` requests Muse runs while working, before it talks
     then: float = 0.0  # Muse still at work this long after its actions, before it talks
+    filler_seconds: float = 1.0
+    act_mid_filler: bool = False  # the action runs while the filler's voice still streams, as Muse's often does
 
 
 @dataclass
@@ -271,10 +273,16 @@ class FakeCall:
         self.turns.append(reply.text)
         self.on_event(Working(True))
         await asyncio.sleep(0.8)
-        if reply.filler:
-            await self._speak(reply.filler, 1.0)
-        await asyncio.sleep(reply.work_before)
         actions = [reply.action] if isinstance(reply.action, dict) else reply.action or []
+        if reply.filler and reply.act_mid_filler:
+            speaking = asyncio.create_task(self._speak(reply.filler, reply.filler_seconds))
+            await asyncio.sleep(0.3)
+            await self._carry_out(actions)
+            await speaking
+            actions = []
+        elif reply.filler:
+            await self._speak(reply.filler, reply.filler_seconds)
+        await asyncio.sleep(reply.work_before)
         if self.act and actions:
             # Muse's tools run on its side, not in the call: hanging up does not stop what it was asked.
             acting = asyncio.create_task(self._carry_out(actions))

@@ -498,10 +498,9 @@ class Bridge:
             return
         turn.unmute_next = turn.output.muted  # after a silent action too ("apaga la luz y pon un temporizador"):
         # heard again from its next reply, not from the middle of the one muted
-        if turn.output.holding:
-            turn.output.drop_held()
-            self._release_held(turn)
-        turn.answering = True  # its next words are the answer: live, not held
+        turn.output.forget_held()  # and the rest of that reply, still on its way ("...el temporizador"), too
+        turn.deciding = ""  # its words no longer decide whether it plays
+        turn.answering = True  # its next reply is the answer: live, not held
 
     def action_failed(self, error: Exception) -> None:
         """Muse tells what went wrong if its call can still be heard; if it already closed (after a "Vale"), the
@@ -820,6 +819,7 @@ class Bridge:
 
     def _on_muse_event(self, turn: Turn, event) -> None:
         if isinstance(event, ResponseStarted):
+            log.debug("Muse starts a reply")
             if turn.output.muted and not turn.finishing and (
                     turn.unmute_next or turn.last_voice is not None and turn.last_voice > turn.muted_at):
                 turn.output.muted = turn.unmute_next = False  # Muse's to tell, or the answer to what was said next

@@ -75,6 +75,11 @@ class EchoOutput:
                                     + RELEASED_TAIL_SECONDS)
         return bool(held)
 
+    def forget_held(self) -> None:
+        """Forgets what was held back and keeps holding: the rest of a reply already left out stays unheard."""
+        if self._held is not None:
+            self._held, self._held_seconds = [], 0.0
+
     def drop_held(self) -> None:
         """Forgets what was held back ("Intento encender..."); what Muse says next plays as it comes."""
         self._held = None

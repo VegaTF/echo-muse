@@ -567,6 +567,15 @@ async def timer_is_confirmed_without_preamble(s: Scenario) -> None:
             f"only \"Diez minutos\" should be heard, not the preamble before it, playbacks {s.echo.played}")
 
 
+async def preamble_still_streaming_is_not_heard(s: Scenario) -> None:
+    """Muse sets the timer while "Claro, voy a activar el temporizador" is still on its way: the rest of that preamble
+    stays unheard, only "Tres minutos." plays."""
+    await s.wake("Pon un temporizador de tres minutos")
+    await s.until_closed(15)
+    s.check(len(s.bridge.announcer.alarms.pending()) == 1, "the timer should be set")
+    s.check(sum(s.echo.played) < 1.6, f"only \"Tres minutos.\" (1 s) should be heard, playbacks {s.echo.played}")
+
+
 async def question_starting_with_pon_is_answered(s: Scenario) -> None:
     """"Pon..." that Muse answers in words (no action): the answer is held only until it ends, then heard whole."""
     await s.wake("Ponme al día de las noticias")
@@ -837,6 +846,10 @@ SCENARIOS = {
     "timer_is_confirmed_without_preamble": ([Reply("Diez minutos.", seconds=1.0, filler="Voy a intentar ponerlo.",
                                                    action={"command": "timer", "duration": "10m"})],
                                              timer_is_confirmed_without_preamble),
+    "preamble_still_streaming_is_not_heard": (
+        [Reply("Tres minutos.", seconds=1.0, filler="Claro, voy a activar el temporizador de tres minutos.",
+               filler_seconds=3.0, act_mid_filler=True, action={"command": "timer", "duration": "3m"})],
+        preamble_still_streaming_is_not_heard),
     "question_starting_with_pon_is_answered": ([Reply("Hoy destaca la subida del pan y el tiempo seco.", seconds=3.0)],
                                                question_starting_with_pon_is_answered),
     "action_in_conversation_keeps_talking": ([Reply("Claro, ¿de qué hablamos?"),
