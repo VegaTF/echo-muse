@@ -97,37 +97,65 @@ $('signout').addEventListener('click', async () => {
 
 // --- drawing ----------------------------------------------------------------------------------
 
-function row(label, state, good, detail) {
-  return el('div', {},
-    el('dt', {}, label),
-    el('dd', { class: good ? '' : 'state-bad' }, state),
-    detail ? el('dd', { class: 'detail' }, detail) : null);
-}
+const COUNT_WORDS = ['', 'Un aviso espera', 'Dos avisos esperan', 'Tres avisos esperan'];
 
 function button(text, onclick, primary = false) {
-  return el('button', { type: 'button', class: primary ? 'primary small' : 'small', onclick }, text);
+  return el('button', { type: 'button', class: primary ? 'btn small primary' : 'btn small', onclick }, text);
+}
+
+// A problem the owner can act on: what is wrong, what to do, and the button that does it
+function fix(title, help, action = null) {
+  return el('div', { class: 'fix' }, el('p', {}, el('strong', {}, title), el('span', {}, help)), action);
 }
 
 function drawStatus(s) {
-  const echo = s.echo.connected
-    ? row('Echo', 'Conectado', true)
-    : row('Echo', 'Sin conexión', false, `No responde en ${s.echo.host}${s.echo.down_minutes ? ` desde hace ${s.echo.down_minutes} min` : ''}. Si sigue así, desenchúfalo y vuelve a enchufarlo.`);
-  const muse = s.muse.ok
-    ? row('Muse', 'Conectado', true)
-    : row('Muse', 'Falla', false, `${s.muse.failures} intentos seguidos sin conectar. Suele arreglarse solo; si no, revisa la vinculación del servidor en la app de Muse.`);
-  const amazon = s.amazon
-    ? row('Amazon', 'Con sesión', true, button('Entrar otra vez', openAmazon))
-    : row('Amazon', 'Sin sesión', false, el('span', {}, 'Hace falta para la domótica de tu app de Alexa. ', button('Iniciar sesión', openAmazon, true)));
-  const ring = s.ring === true
-    ? row('Anillo', 'Aprobado', true)
-    : row('Anillo', s.ring === false ? 'Sin aprobar' : 'Sin comprobar', s.ring !== false,
-          el('span', {}, 'Para que se ponga en ámbar con avisos pendientes. Dale y pulsa el botón del punto del Echo. ',
-             button('Aprobar', (event) => act('ring', {}, event.currentTarget), s.ring === false)));
-  $('status').replaceChildren(echo, muse, amazon, ring);
+  const checks = [
+    ['Echo', s.echo.connected, 'conectado', 'sin conexión'],
+    ['Muse', s.muse.ok, 'conectado', 'falla'],
+    ['Amazon', s.amazon, 'con sesión', 'sin sesión'],
+    ['Anillo', s.ring !== false, s.ring === true ? 'aprobado' : 'sin comprobar', 'sin aprobar'],
+  ];
+  $('checks').replaceChildren(...checks.map(([name, good, yes, no]) =>
+    el('li', { class: good ? '' : 'bad' }, `${name} ${good ? yes : no}`)));
+
+  const fixes = [];
+  if (!s.echo.connected) {
+    fixes.push(fix('El Echo no responde',
+      `No contesta en ${s.echo.host}${s.echo.down_minutes ? ` desde hace ${s.echo.down_minutes} min` : ''}. Si sigue así, desenchúfalo y vuelve a enchufarlo.`));
+  }
+  if (!s.muse.ok) {
+    fixes.push(fix('Muse no conecta',
+      `${s.muse.failures} intentos seguidos. Suele arreglarse solo; si no, revisa la vinculación del servidor en la app de Muse.`));
+  }
+  if (!s.amazon) {
+    fixes.push(fix('Sin sesión de Amazon', 'Hace falta para la domótica de tu app de Alexa.',
+      button('Iniciar sesión', openAmazon, true)));
+  }
+  if (s.ring === false) {
+    fixes.push(fix('El anillo no está aprobado',
+      'Para que se ponga en ámbar con avisos pendientes. Dale y pulsa el botón del punto del Echo.',
+      button('Aprobar', (event) => act('ring', {}, event.currentTarget), true)));
+  }
+  $('fixes').replaceChildren(...fixes);
+
+  const waiting = s.notices.length;
+  const broken = fixes.length;
+  $('headline').textContent = broken
+    ? (broken === 1 ? 'Una cosa necesita tu atención' : `${broken} cosas necesitan tu atención`)
+    : waiting
+      ? `${COUNT_WORDS[waiting] || `${waiting} avisos esperan`} tu próxima llamada`
+      : 'Todo en marcha';
+  $('subline').textContent = waiting && !broken
+    ? 'El anillo respira en ámbar hasta que llames al altavoz o los des por oídos.'
+    : broken ? '' : 'Di «Hey Muse» y pregunta lo que quieras.';
+  const state = waiting ? 'notice' : broken ? 'bad' : '';
+  for (const ring of document.querySelectorAll('[data-ring]')) ring.dataset.state = state;
+  $('nav-count').hidden = !waiting;
+  $('nav-count').textContent = waiting;
 }
 
 function drawNotices(s) {
-  $('notices-section').hidden = s.notices.length === 0;
+  $('avisos').hidden = s.notices.length === 0;
   $('notices').replaceChildren(...s.notices.map((text) => el('li', {}, el('span', { class: 'what' }, text))));
 }
 
@@ -136,10 +164,10 @@ function drawAgenda(s) {
     const repeat = alarm.days ? ` · se repite ${[...alarm.days].map((day) => DAY_LETTERS[Number(day)]).join('')}` : '';
     return el('li', {},
       el('span', { class: 'what' }, `${KINDS[alarm.kind] || alarm.kind}${alarm.label ? `: ${alarm.label}` : ''}`,
-         el('span', { class: 'when' }, `${alarm.due}${repeat}`)),
-      button('Quitar', (event) => act('cancel', { id: alarm.id }, event.currentTarget)));
+         el('span', { class: 'when num' }, `${alarm.due}${repeat}`)),
+      el('button', { type: 'button', class: 'btn quiet', onclick: (event) => act('cancel', { id: alarm.id }, event.currentTarget) }, 'Quitar'));
   });
-  $('agenda').replaceChildren(...(items.length ? items : [el('li', { class: 'empty' }, 'Nada pendiente.')]));
+  $('alarms').replaceChildren(...(items.length ? items : [el('li', { class: 'empty' }, 'Nada pendiente.')]));
 }
 
 function drawWake(s, editing) {
@@ -166,7 +194,7 @@ function drawSettings(s, editing) {
 }
 
 function drawWarnings(s) {
-  const items = s.warnings.map((warning) => el('li', {}, el('time', {}, warning.time), warning.text));
+  const items = s.warnings.map((warning) => el('li', {}, el('time', {}, warning.time), el('span', {}, warning.text)));
   $('warnings').replaceChildren(...(items.length ? items : [el('li', { class: 'empty' }, 'Nada desde el último arranque.')]));
 }
 
@@ -181,7 +209,22 @@ function draw(s) {
   drawWake(s, editing($('wake-form')));
   drawSettings(s, editing($('settings-form')));
   drawWarnings(s);
+  markSection();
 }
+
+// The section in view lights its link in the side bar: the last one whose top has passed a third of the screen
+const navLinks = [...document.querySelectorAll('#nav a')];
+function markSection() {
+  const line = innerHeight / 3;
+  let currentLink = navLinks[0];
+  for (const link of navLinks) {
+    const target = document.querySelector(link.hash);
+    if (target && !target.hidden && target.getBoundingClientRect().top <= line) currentLink = link;
+  }
+  for (const link of navLinks) link.toggleAttribute('aria-current', link === currentLink);
+}
+addEventListener('scroll', markSection, { passive: true });
+addEventListener('resize', markSection);
 
 async function refresh() {
   clearTimeout(timer);
@@ -241,8 +284,10 @@ $('load-devices').addEventListener('click', async (event) => {
   trigger.disabled = true;
   try {
     const { devices, routines } = await api('/api/devices');
-    const items = devices.map((device) => el('li', {}, el('span', { class: 'what' }, device)));
-    if (routines.length) items.push(el('li', {}, el('span', { class: 'what' }, `Rutinas: ${routines.join(', ')}`)));
+    const items = [
+      ...devices.map((device) => el('li', {}, device)),
+      ...routines.map((routine) => el('li', {}, routine, el('span', { class: 'kind' }, 'Rutina'))),
+    ];
     $('devices').replaceChildren(...(items.length ? items : [el('li', { class: 'empty' }, 'No hay aparatos en tu app de Alexa.')]));
     trigger.textContent = 'Actualizar';
   } catch (error) {
