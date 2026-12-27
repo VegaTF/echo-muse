@@ -54,8 +54,9 @@ Además:
   estuvo caído un rato, no pudo sonar una alarma o no pudo hacer algo programado. Nunca habla por su cuenta para
   avisar de fallos: mientras haya avisos pendientes, el anillo respira en ámbar, como las notificaciones de Alexa.
 - Muse también puede dejarte avisos así (`altavoz aviso`): un correo importante, una cita que se ha movido.
-- **Panel web** ([docs/panel.md](docs/panel.md)): estado, avisos, agenda, aparatos, palabra de activación, ajustes e
-  inicio de sesión en Amazon, sin terminal.
+- **Panel web** ([docs/panel.md](docs/panel.md)), desde el ordenador o el móvil: estado, avisos, agenda, los
+  aparatos de Alexa para encenderlos o cambiarles brillo, color o temperatura, palabra de activación, ajustes,
+  música e inicio de sesión en Amazon, sin terminal.
 - **Palabra de activación propia**, si tienes un modelo de [openWakeWord](https://github.com/dscripka/openWakeWord)
   ("Oye mius", en pruebas y aún sin publicar): funciona junto a "Hey Muse", guarda cada llamada etiquetada sola (si
   después pediste algo o no) y se reentrena desde el panel, opcionalmente para que solo responda a tu voz.
@@ -79,6 +80,7 @@ Todo tiene tests unitarios, y las llamadas completas se prueban además contra u
 | Encender y apagar luces de la cuenta de Alexa | Probado (bombilla Nooie) |
 | Anillo ámbar con avisos pendientes | Probado en un Echo Dot 4 |
 | Panel web e inicio de sesión en Amazon desde él | Probado |
+| Manejar aparatos y rutinas desde el panel | Probado en el navegador; falta con un aparato real |
 | "Oye mius" junto a "Hey Muse" y reentreno desde el panel | Probado en el servidor; el modelo aún no aguanta solo |
 | Recordatorios y avisos dichos en la siguiente llamada | Tests y escenarios; falta en el Echo |
 | Domótica programada | Tests; falta con un aparato real |
@@ -139,6 +141,8 @@ Resumen para quien ya tiene el Echo desbloqueado; desde cero, la [guía de monta
 5. **Enséñale a Muse** a comportarse en el altavoz: [docs/muse.md](docs/muse.md).
 6. **Abre el panel** en `http://<servidor>:8780` (la contraseña: `sudo cat /var/lib/echo-muse/panel-password`) e
    inicia sesión en Amazon si quieres la domótica ([docs/casa.md](docs/casa.md)).
+7. **Música, si quieres** Spotify, Apple Music o Deezer en el Echo: instala Music Assistant y conéctalos desde el
+   panel ([docs/musica.md](docs/musica.md)).
 
 ### Qué hace el instalador
 
@@ -161,7 +165,9 @@ Registro: `journalctl -u echo-muse -f`. Para actualizar: `git pull && sudo ./ins
 
 Para desinstalar: `sudo systemctl disable --now echo-muse echo-muse-guard echo-muse-backup.timer` y borra
 `/etc/systemd/system/echo-muse*`, `/etc/echo-muse`, `/var/lib/echo-muse`, `/usr/local/bin/altavoz` y
-`/usr/local/bin/echo-muse-alexa-login`. Para devolver Alexa al Echo, sigue la guía de echo-dot-assist.
+`/usr/local/bin/echo-muse-alexa-login`. Music Assistant, si lo instalaste:
+`sudo docker compose -f deploy/music-assistant/compose.yml down` y borra `/var/lib/music-assistant`. Para devolver
+Alexa al Echo, sigue la guía de echo-dot-assist.
 
 ## La orden `altavoz`
 
