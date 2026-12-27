@@ -2,13 +2,11 @@
 import asyncio
 import time
 
-from musegadget.voice_call import FRAME_BYTES
-
 from .audio import MUSE_RATE, PlaybackClock
 from .wyoming import encode_event
 
 # Echo playback runs on its own buffer: keep only a little queued there so a barge-in stops quickly.
-ECHO_QUEUE_BYTES = 12 * FRAME_BYTES
+ECHO_QUEUE_BYTES = int(MUSE_RATE * 2 * 0.48)  # 480 ms of 16-bit mono
 ECHO_OUTPUT_LATENCY = 0.15
 
 
