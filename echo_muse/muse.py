@@ -21,6 +21,7 @@ class MuseLink:
         self._stop: asyncio.Event | None = None
         self._task: asyncio.Task | None = None
         self.node_id: str | None = None
+        self._ensuring = asyncio.Lock()
         tls.client_context()
         # WebSocket debug logs include the Authorization header.
         logging.getLogger("websockets").setLevel(logging.WARNING)
@@ -30,6 +31,11 @@ class MuseLink:
         return self._task is not None and not self._task.done()
 
     async def ensure(self) -> LinkSession:
+        # Calls and the speaker's own phrases ask at once after a drop: one link, never two for the same node.
+        async with self._ensuring:
+            return await self._ensure()
+
+    async def _ensure(self) -> LinkSession:
         if self.connected and self._session is not None:
             return self._session
         await self.close()

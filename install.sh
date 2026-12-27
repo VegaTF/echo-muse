@@ -23,6 +23,7 @@ fail() { printf 'error: %s\n' "$1" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "run it with sudo"
 [ -x "$PYTHON" ] || fail "no Muse Gadget SDK environment at $VENV: install and pair musegadget first (see README)"
 command -v adb >/dev/null || fail "adb is missing: apt install adb"
+command -v ffmpeg >/dev/null || echo "note: without ffmpeg (apt install ffmpeg) the speaker's own phrases use the local voice, not Muse's"
 
 step "Python packages"
 # uv often lives in the invoking user's ~/.local/bin, out of sudo's PATH.
