@@ -5,6 +5,7 @@ signed with BLAKE2b-128 keyed with K = BLAKE2b-256(X25519(ours, the Echo's), "ha
 over "METHOD\\nPATH\\nCOUNTER\\nBODY", and every answer signed back over "RESP\\nCOUNTER\\nBODY"."""
 import hashlib
 import json
+import math
 import logging
 import os
 import secrets
@@ -18,8 +19,9 @@ TIMEOUT_SECONDS = 15
 LEDS = 12  # the Echo Dot 4's ring
 # A soft amber breath, as a stock Echo's "you have a notification": up and down over about two seconds, repeating.
 NOTICE_COLOUR = (255, 176, 0)
-NOTICE_STEPS = [0.15, 0.3, 0.5, 0.75, 1.0, 1.0, 0.75, 0.5, 0.3, 0.15, 0.08, 0.08]
-NOTICE_STEP_MS = 160
+NOTICE_FRAMES = 48
+NOTICE_STEP_MS = 50
+NOTICE_FLOOR = 0.06  # never fully dark, so it reads as one breath and not as blinking
 
 
 class EchoWebError(Exception):
@@ -29,7 +31,9 @@ class EchoWebError(Exception):
 def notice_design() -> str:
     """The ring design format of the settings page (ring.js designText): name, leds, loop, then ms:px,px,... lines."""
     lines = ["name echo-muse aviso", f"leds {LEDS}", "loop 0"]
-    for level in NOTICE_STEPS:
+    for frame in range(NOTICE_FRAMES):
+        # Cosine from dim to full and back: many small steps so the eye sees a fade, not jumps
+        level = NOTICE_FLOOR + (1 - NOTICE_FLOOR) * (1 - math.cos(2 * math.pi * frame / NOTICE_FRAMES)) / 2
         pixel = "".join(f"{round(channel * level):02x}" for channel in NOTICE_COLOUR)
         lines.append(f"{NOTICE_STEP_MS}:" + ",".join([pixel] * LEDS))
     return "\n".join(lines) + "\n"

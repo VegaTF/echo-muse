@@ -20,6 +20,12 @@ class NoticeDesignTest(unittest.TestCase):
         frame = lines[3].split(":")
         self.assertEqual(len(frame[1].split(",")), LEDS)
 
+    def test_breathes_in_steps_too_small_to_see(self):
+        reds = [int(line.split(":")[1][:2], 16) for line in notice_design().splitlines()[3:]]
+        self.assertGreater(len(reds), 30)
+        self.assertLess(max(abs(a - b) for a, b in zip(reds, reds[1:])), 20)
+        self.assertGreater(min(reds), 0)
+
 
 
 class FakeWeb:
