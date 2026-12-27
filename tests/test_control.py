@@ -26,9 +26,37 @@ class FakeHome:
         return f"{name} {'on' if on else 'off'}"
 
 
+class FakePlayer:
+    def __init__(self):
+        self.asked = []
+
+    async def play(self, query, kind=""):
+        from echo_muse.music import MusicError
+        if query == "zzz":
+            raise MusicError("No encuentro «zzz» en tus servicios de música.")
+        self.asked.append((query, kind))
+        return "Solamente Tú, de Pablo Alborán"
+
+    async def pause(self):
+        self.asked.append("pause")
+
+
 def bridge(directory: Path, home=None):
-    fake = SimpleNamespace(home=home or FakeHome(), notices=[])
+    fake = SimpleNamespace(home=home or FakeHome(), notices=[], silent_actions=0, answered=0,
+                           echo_player=FakePlayer())
     fake.add_notice = fake.notices.append
+
+    def acted_silently():
+        fake.silent_actions += 1
+    fake.acted_silently = acted_silently
+
+    def let_muse_answer():
+        fake.answered += 1
+    fake.let_muse_answer = let_muse_answer
+
+    async def change_volume(steps):
+        pass
+    fake.change_volume = change_volume
     fake.announcer = Announcer(fake, Alarms(directory / "alarms.json"), None, None, [])
     return fake
 
@@ -96,6 +124,55 @@ class ScheduleCommandsTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("at 07:00", answer["result"])
 
 
+class SilentActionTest(unittest.IsolatedAsyncioTestCase):
+    """As with Alexa, an action needs no answer: the speaker closes the call itself once it is done."""
+
+    async def asyncSetUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.bridge = bridge(Path(self.directory.name))
+        self.control = Control(self.bridge)
+
+    async def asyncTearDown(self):
+        self.directory.cleanup()
+
+    async def test_an_action_done_now_needs_no_answer(self):
+        self.bridge.announcer.alarms.add(time.time() + 600, "pasta", "timer")
+        await self.control.handle({"command": "home", "action": "off", "name": "techo"})
+        await self.control.handle({"command": "volume", "steps": -2})
+        await self.control.handle({"command": "cancel", "which": "pasta"})
+        self.assertEqual(self.bridge.silent_actions, 3)
+
+    async def test_nothing_to_cancel_or_skip_is_for_muse_to_say(self):
+        for request in ({"command": "cancel", "which": "pasta"}, {"command": "skip", "which": "pasta"}):
+            with self.assertRaisesRegex(ValueError, "nada"):
+                await self.control.handle(request)
+        self.assertEqual((self.bridge.silent_actions, self.bridge.answered), (0, 2))
+
+    async def test_a_failed_action_is_left_to_muse_to_tell(self):
+        self.bridge.home.fail = ValueError("Alexa no llega a ese aparato")
+        with self.assertRaises(ValueError):
+            await self.control.handle({"command": "home", "action": "off", "name": "techo"})
+        self.assertEqual((self.bridge.silent_actions, self.bridge.answered), (0, 1))
+
+    async def test_music_asked_for_plays_and_needs_no_answer(self):
+        answer = await self.control.handle({"command": "music", "query": "solamente tú", "kind": "canción"})
+        await self.control.handle({"command": "music", "action": "pause"})
+        self.assertEqual(self.bridge.echo_player.asked, [("solamente tú", "canción"), "pause"])
+        self.assertIn("Solamente Tú", answer["result"])
+        self.assertEqual(self.bridge.silent_actions, 2)
+
+    async def test_music_not_found_is_for_muse_to_say(self):
+        with self.assertRaisesRegex(ValueError, "No encuentro"):
+            await self.control.handle({"command": "music", "query": "zzz"})
+        self.assertEqual(self.bridge.silent_actions, 0)
+
+    async def test_questions_and_things_for_later_still_get_their_answer(self):
+        await self.control.handle({"command": "home", "action": "off", "name": "techo", "when": "1h"})
+        await self.control.handle({"command": "timer", "duration": "5m"})
+        await self.control.handle({"command": "list"})
+        self.assertEqual((self.bridge.silent_actions, self.bridge.answered), (0, 2))
+
+
 class ScheduledActionTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -123,6 +200,51 @@ class ScheduledActionTest(unittest.IsolatedAsyncioTestCase):
         await fake.announcer._act(self.scheduled(fake, late=3600))
         self.assertEqual(fake.home.done, [])
         self.assertIn("el sistema no estaba funcionando", fake.notices[0])
+
+
+class ReminderTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_reminder_is_said_once_after_its_chime(self):
+        fake = bridge(Path(tempfile.mkdtemp()))
+        played = []
+
+        async def play(writer, pcm, rate, stop=None):
+            played.append(pcm)
+
+        async def phrase(text):
+            return (text.encode(), 24000)
+        fake.announcer._play, fake.announcer.phrases = play, SimpleNamespace(get=phrase)
+        alarm = fake.announcer.alarms.add(time.time(), "sacar la basura", "reminder")
+        await fake.announcer._remind(None, alarm, await fake.announcer.phrases.get(reminder_text(alarm)))
+        self.assertEqual(played[1:], [b"Recordatorio: sacar la basura."])
+
+
+class LookupsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_looking_something_up_is_not_the_answer_yet(self):
+        fake = bridge(Path(tempfile.mkdtemp()))
+        control = Control(fake)
+        fake.busy = lambda: False
+        await control.handle({"command": "list"})
+        await control.handle({"command": "status"})
+        self.assertEqual((fake.silent_actions, fake.answered), (0, 0))
+
+
+class PreparedVoiceTest(unittest.IsolatedAsyncioTestCase):
+    """What a reminder or timer will say is fetched in Muse's voice when it is set, so it is ready on time."""
+
+    async def test_reminders_and_named_timers_are_prepared(self):
+        fake = bridge(Path(tempfile.mkdtemp()))
+        asked = []
+
+        async def phrase(text):
+            asked.append(text)
+            return (b"", 24000)
+        fake.announcer.phrases = SimpleNamespace(get=phrase)
+        control = Control(fake)
+        await control.handle({"command": "reminder", "when": "1h", "text": "sacar la basura"})
+        await control.handle({"command": "timer", "duration": "5m", "label": "pasta"})
+        await control.handle({"command": "timer", "duration": "5m"})
+        await asyncio.sleep(0)
+        self.assertEqual(asked, ["Recordatorio: sacar la basura.", "Pasta."])
 
 
 class TextsTest(unittest.TestCase):

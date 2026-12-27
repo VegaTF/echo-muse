@@ -37,17 +37,22 @@ Sin servicios en la nube propios ni costes de API.
 | "Sube el volumen", "más bajo" | El volumen del propio Echo, con su sonido, sin palabras. |
 | "Pon un temporizador de diez minutos" | Muse lo pone; suena como un despertador. |
 | "Despiértame los laborables a las siete" | Una alarma que se repite. "Mañana no me despiertes" se salta una. |
-| "Recuérdame a las cinco sacar la basura" | Un aviso corto y la frase dicha dos veces, sin alarma. |
+| "Recuérdame a las cinco sacar la basura" | Un aviso corto y la frase, sin alarma; Muse te lo manda también al móvil. |
 | "Para" / "Pospón quince minutos" mientras suena | La apaga / vuelve a sonar en 15 minutos exactos (9 si no dices cuántos). |
 | "Activa el Bluetooth" | Dos minutos para emparejar un móvil; después vuelve a Muse. |
-| "Para", "continúa", "siguiente", "anterior" con música | Controla la música del móvil, como en Alexa. |
+| "Pon Pablo Alborán", "pon la lista relax" | Desde Apple Music, Spotify o lo que conectes a [Music Assistant](docs/musica.md). |
+| "Para", "continúa", "siguiente", "anterior" con música | Controla esa música o la del móvil, como en Alexa. |
 | "Apaga la luz del techo", "pon el techo en azul", "pon el aire a 23" | Los aparatos de tu cuenta de Alexa, sin un Echo con Alexa ([docs/casa.md](docs/casa.md)). |
 | "Activa la rutina luz ambiente" | Las rutinas que guardes en la app de Alexa. |
 | "Apaga el aire en una hora", "enciende la luz los laborables a las 7" | Domótica programada, aunque el Echo esté apagado. |
 
 Además:
 
-- Las acciones del altavoz (volumen, luces, música) se hacen sin que Muse diga nada: confirma el sonido del Echo.
+- Habla como Alexa, sin rodeos: las acciones (luces, música, volumen) se confirman con un «Vale» del altavoz, y lo
+  que Muse dice antes de hacer algo («voy a mirar el tiempo», «intento encender la luz») no se oye: solo la
+  respuesta. No depende de que Muse obedezca; si algo falla, se oye su explicación en una frase.
+- Todo suena con la voz de Muse, también recordatorios y temporizadores (se preparan al ponerlos y quedan guardados,
+  así suenan aunque falle la red; sin Muse ni `ffmpeg`, con la voz local).
 - La domótica no se configura aquí: lo que añadas a la app de Alexa (luces, enchufes, termostatos, cerraduras...)
   aparece solo, con lo que sabe hacer cada aparato tal como lo describe Alexa.
 - Si algo falla, lo dice: sin conexión con Muse, sin control del altavoz, o, en la siguiente vez que lo llames, si
@@ -87,12 +92,10 @@ Todo tiene tests unitarios, y las llamadas completas se prueban además contra u
 | Aire acondicionado, colores y rutinas de Alexa | Tests; falta con un aparato real |
 | Bluetooth: emparejar y controlar la música del móvil | Tests; falta en el Echo |
 | Varios Echos en un servidor | Sin probar: solo hay un Echo |
-| Música con Music Assistant | Cuenta y alta de servicios desde el panel probadas; que suene en el Echo, sin probar |
+| Música con Music Assistant: cuenta, servicios y "pon..." | Probado en un Echo Dot 4 con Apple Music |
 
 ## Qué no incluye (de momento)
 
-- **Poner música por voz** ("pon música de..."): el Echo reproduce lo que mandes desde el móvil por Bluetooth, o
-  Spotify, Apple Music o Deezer desde [Music Assistant](docs/musica.md).
 - **Pasos de rutina que no sean de domótica** (el tiempo, la agenda, música): las rutinas de la app de Alexa se
   ejecutan, pero solo sus pasos de domótica. Lo demás se lo puedes pedir a Muse.
 - **Llamadas, intercomunicador entre Echos y saber quién de la casa habla.**
@@ -116,7 +119,8 @@ Todo tiene tests unitarios, y las llamadas completas se prueban además contra u
   personal y no comercial, y el token no se comparte.
 - **Amazon**, solo para la domótica, con la verificación en dos pasos por app de autenticación.
 
-**Software en el equipo**: `adb`, `curl`, `git` y [`uv`](https://docs.astral.sh/uv/) o `pip`.
+**Software en el equipo**: `adb`, `curl`, `git`, `ffmpeg` (la voz de Muse en las frases del altavoz) y
+[`uv`](https://docs.astral.sh/uv/) o `pip`.
 
 ## Instalación
 
@@ -127,7 +131,7 @@ Resumen para quien ya tiene el Echo desbloqueado; desde cero, la [guía de monta
    `linux/wakeword/build.sh --out <este-repo>/build/wakeword`.
 3. **Instala el puente**:
    ```sh
-   sudo apt install adb curl git
+   sudo apt install adb curl git ffmpeg
    git clone https://github.com/VegaTF/echo-muse && cd echo-muse
    sudo ./install.sh
    ```
@@ -233,7 +237,6 @@ puente en marcha, crear `/run/echo-muse/wake` equivale a decir la palabra de act
 
 - "Oye mius" sin "Hey Muse": cuando el modelo reentrenado con el uso aguante solo. El entrenamiento del modelo base
   se publicará entonces.
-- Pedir música por voz a Music Assistant ("pon Pablo Alborán").
 - Modos por instancia de algunos aparatos (velocidad del ventilador del aire) desde Alexa.
 
 ## Licencia

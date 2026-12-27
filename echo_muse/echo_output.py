@@ -1,11 +1,16 @@
 """The playback side a VoiceCall writes to: Wyoming audio events towards the Echo."""
 import asyncio
+import logging
 import time
 
 from .audio import MUSE_RATE, PlaybackClock
 from .wyoming import encode_event
 
 # Echo playback runs on its own buffer: keep only a little queued there so a barge-in stops quickly.
+log = logging.getLogger(__name__)
+
+# What the Echo still plays, and its microphone still hears, after the bytes are counted as played.
+RELEASED_TAIL_SECONDS = 0.6
 ECHO_QUEUE_BYTES = int(MUSE_RATE * 2 * 0.48)  # 480 ms of 16-bit mono
 ECHO_OUTPUT_LATENCY = 0.15
 
@@ -25,12 +30,56 @@ class EchoOutput:
         self._streaming = False
         self._rate = MUSE_RATE
         self._last_write = 0.0
+        self.muted = False  # Muse's voice is dropped (after a silent action); the speaker's own sounds still play
+        self._held: list[tuple[bytes, int]] | None = None  # Muse's voice kept back while it works
+        self._held_seconds = 0.0
+        self._released_until = 0.0
 
     @property
     def queued_bytes(self) -> int:
         return self._clock.pending_bytes()
 
     def write(self, pcm: bytes, rate: int = MUSE_RATE) -> int:
+        if self.muted:
+            return self.queued_bytes
+        if self._held is not None:
+            self._held.append((pcm, rate))
+            self._held_seconds += len(pcm) / (2 * rate)
+            return self.queued_bytes
+        return self._write(pcm, rate)
+
+    @property
+    def holding(self) -> bool:
+        return self._held is not None
+
+    @property
+    def held_seconds(self) -> float:
+        return self._held_seconds if self._held else 0.0
+
+    @property
+    def playing_released(self) -> bool:
+        """Voice let go after it was held still plays: the SDK, which sent it long before, thinks it over."""
+        return time.monotonic() < self._released_until
+
+    def hold(self) -> None:
+        if self._held is None:
+            self._held, self._held_seconds = [], 0.0
+
+    def release(self) -> bool:
+        """Plays what was held back, if anything; Muse's voice goes straight out again from now on."""
+        held, self._held = self._held or [], None
+        for pcm, rate in held:
+            self._write(pcm, rate)
+        if held:  # all it now has to play, not only what was held: a reply may have been queued before it
+            self._released_until = (time.monotonic() + self._clock.pending_bytes() / (2 * self._rate)
+                                    + RELEASED_TAIL_SECONDS)
+        return bool(held)
+
+    def drop_held(self) -> None:
+        """Forgets what was held back ("Intento encender..."); what Muse says next plays as it comes."""
+        self._held = None
+
+    def _write(self, pcm: bytes, rate: int) -> int:
         if not self._streaming:
             self._rate = rate
             self._send("audio-start", {"rate": rate, "width": 2, "channels": 1})
@@ -55,12 +104,18 @@ class EchoOutput:
         """A whole sound of our own, outside any reply; returns how long it plays."""
         self.end()
         for start in range(0, len(pcm), 8192):
-            self.write(pcm[start:start + 8192], rate)
+            self._write(pcm[start:start + 8192], rate)
         self.end()
         return len(pcm) / 2 / rate
 
     def flush(self) -> int:
-        dropped = self._clock.pending_bytes()
+        """Drops what waits to play, held back or queued; Muse's voice is still held back after it if it was."""
+        held = sum(len(pcm) for pcm, _ in self._held or [])
+        if self._held is not None:
+            self._held, self._held_seconds = [], 0.0
+        dropped = self._clock.pending_bytes() + held
+        self._released_until = 0.0  # cut off: what the user says next is for Muse at once
+        log.debug("playback flushed: %d bytes, %d of them held back", dropped, held)
         self.end()
         return dropped
 

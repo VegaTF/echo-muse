@@ -19,7 +19,13 @@ cada respuesta.
    funcione con la tele puesta.
 2. **Escucha.** 5 s para empezar a hablar (`FOLLOW_UP_SECONDS`). Cada tramo de voz aplaza el final, así que una
    explicación larga nunca se corta; tras la última voz Muse tiene 8 s para responder.
-3. **Muse trabaja y responde.** Mientras Muse consulta algo, el turno espera y el anillo muestra *pensando*.
+3. **Muse trabaja y responde.** Mientras Muse consulta algo, el turno espera y el anillo muestra *pensando*. Cada
+   respuesta se retiene hasta que llegan sus primeras palabras, que vienen antes que la voz: si solo anuncia lo que
+   va a hacer («Miro el tiempo», «Haré el intento», `intents.announces`) se descarta al llegar la respuesta o la
+   acción, como en Alexa; si no, suena al momento. Tras una acción visible (`altavoz` casa, música, volumen) el
+   altavoz dice «Vale» y no reproduce a Muse. El micrófono no le llega a Muse mientras suena o espera su voz: el SDK
+   va en semidúplex pero no sabe de la voz retenida. Una orden que repite palabras que Muse acaba de decir («…para
+   ti») es su voz devuelta por el micrófono y se ignora; la palabra de activación corta siempre.
 4. **Qué sigue** (`TurnState.next`): si la respuesta acaba en pregunta, o en modo charla, vuelve a escuchar; si no,
    el turno termina. Suena el cierre y después el evento `error`, que le dice a hassmic que la petición ha acabado:
    en modo dúplex es el único evento que la cierra.
@@ -44,6 +50,11 @@ suenan como un despertador que sube de volumen durante 30 s, como mucho un minut
 las apagan, y "pospón [n minutos]" las aplaza. Temporizadores y alarmas se guardan en `STATE_DIR/alarms.json`
 (`schedule.py`). `control.py` sirve la orden `altavoz` por un socket Unix para el grupo `muse`: Muse pone
 temporizadores y habla a través de él. Los avisos respetan `QUIET_HOURS` y `PRESENCE_HOSTS` (`policy.py`).
+
+Lo que dice el propio altavoz («Vale», recordatorios, nombres de temporizadores, avisos) suena con la voz de Muse
+(`muse_voice.py`): se le pide que lo diga en un chat aparte, se descarga su voz y se guarda en `STATE_DIR/voice`.
+Recordatorios y temporizadores se preparan al ponerlos, así suenan a su hora aunque falle la red; sin Muse o sin
+`ffmpeg`, `tts.py` usa la voz local de Piper.
 
 ## Música del móvil
 

@@ -76,11 +76,76 @@ def classify(text: str) -> Intent:
         return Intent.QUIETER
     if phrase in STOP_PHRASES or words <= STOP_WORDS - {"vale", "oye", "ya"}:
         return Intent.STOP
-    if words == {"esta"}:  # "¿está puesto?" heard as its one known word; "ya está" and "vale está" still close
-        return Intent.NONE
-    if phrase in GOODBYE_PHRASES or (words <= GOODBYE_WORDS and words & GOODBYE_KEYWORDS):
+    if phrase in GOODBYE_PHRASES:
+        return Intent.GOODBYE
+    # One word is a goodbye only if it is one by itself (above): "más", "está" or "todo" alone are what the speaker
+    # caught of a longer sentence ("¿qué más tengo hoy?"), the rest being outside its vocabulary
+    if len(words) > 1 and words <= GOODBYE_WORDS and words & GOODBYE_KEYWORDS:
         return Intent.GOODBYE
     return Intent.NONE
+
+
+# --- what Muse says before doing something ----------------------------------------------------------
+
+# "Voy a mirarlo", "Reviso tu agenda", "Haré el intento": said before acting, not an answer. Alexa shows it with its
+# ring alone, so the speaker leaves it out. Muse words it differently each time, but it starts, after an optional
+# "Vale," or "Perfecto,", with a verb in the first person ("miro", "echo un vistazo", "haré", "te busco"), which an
+# answer seldom does ("Trece grados", "Mañana no tienes nada"). A reply wrongly taken for one waits until Muse is
+# done, and is left out only if Muse says something else after it while still working.
+ANNOUNCEMENT_LEADS = ("vale", "de acuerdo", "perfecto", "claro", "bien", "muy bien", "entendido", "ok", "venga",
+                      "ahora", "ahora mismo", "pues")
+ANNOUNCEMENT_STARTS = ("voy a", "vamos a", "dejame", "deja que", "a ver si", "un momento", "un segundo", "dame un",
+                       "espera")
+CLITICS = {"te", "lo", "la", "los", "las", "le", "les", "me", "se"}
+IRREGULAR_FUTURES = {"hare", "pondre", "dire", "sabre", "tendre", "saldre", "podre", "querre", "vendre", "habre"}
+# Words ending in -o that open answers, not first-person verbs.
+NOT_VERBS = {"cero", "cuatro", "cinco", "ocho", "cuarto", "quinto", "sexto", "septimo", "octavo", "noveno",
+             "decimo", "primero", "tercero", "ciento", "claro", "bueno", "todo", "nuevo", "mucho", "poco", "medio",
+             "como", "pero", "solo", "tampoco", "cuanto", "cuando", "mismo", "algo", "luego", "pronto", "tanto",
+             "cierto", "correcto", "perfecto", "listo", "hecho", "dicho", "bajo", "alto", "largo", "otro",
+             "domingo", "enero", "febrero", "marzo", "mayo", "junio", "julio", "agosto", "tiempo", "viento",
+             "nublado", "soleado", "fresco", "frio", "seco", "dentro", "puesto", "precio", "dinero", "euro",
+             "correo", "minuto", "uno", "ninguno", "alguno", "cada", "eso", "esto", "aquello", "estado",
+             # first-person verbs that open answers, not what Muse is about to do
+             "siento", "lamento", "creo", "pienso", "supongo", "imagino", "opino", "entiendo", "recuerdo",
+             "necesito", "sigo", "exacto", "acabo", "espero", "puedo", "tengo", "quiero", "prefiero", "temo"}
+
+
+def announces(text: str) -> bool | None:
+    """Whether Muse's reply starting with text only says what it is about to do; None while too little is known."""
+    accented = re.findall(r"[a-záéíóúüñ]+", text.lower())
+    words = [normalise(word) for word in accented]
+    while True:
+        lead = next((lead.split() for lead in sorted(ANNOUNCEMENT_LEADS, key=len, reverse=True)
+                     if words[:len(lead.split())] == lead.split()), None)
+        if lead is None:
+            break
+        if len(words) == len(lead):
+            return None  # "Vale," and nothing else yet
+        words, accented = words[len(lead):], accented[len(lead):]
+    if not words:
+        return None
+    for start in ANNOUNCEMENT_STARTS:
+        start_words = start.split()
+        if words[:len(start_words)] == start_words:
+            return True
+        if len(words) < len(start_words) and start_words[:len(words)] == words:
+            return None  # "A" may become "A ver si..."
+    if words[0] in CLITICS:
+        if len(words) == 1:
+            return None
+        words, accented = words[1:], accented[1:]
+    if words[0] == "estoy" and len(words) > 1:
+        return words[1].endswith(("ando", "iendo"))
+    return _first_person(accented[0], words[0])
+
+
+def _first_person(accented: str, plain: str) -> bool:
+    if len(plain) < 4 or plain in NOT_VERBS or plain.endswith(("ado", "ido")):  # "Apagado.", "Encendido."
+        return False
+    if accented.endswith("o") or plain.endswith(("amos", "emos", "imos")):  # "miro", "probemos"; "llegó" is not
+        return True
+    return accented.endswith("é") and (plain.endswith(("are", "ere", "ire")) or plain in IRREGULAR_FUTURES)
 
 
 # --- snoozing a ringing timer or alarm ------------------------------------------------------------

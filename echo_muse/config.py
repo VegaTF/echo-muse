@@ -24,6 +24,8 @@ class Settings:
     panel_host: str = "0.0.0.0"
     conf_file: Path = Path("/etc/echo-muse/echo-muse.conf")  # what the panel changes
     music_assistant_url: str = "http://127.0.0.1:8095"  # its music services, managed from the panel
+    music_player: str = ""  # this Echo's name in Music Assistant; needed only when it sees more than one Echo
+    log_level: str = "INFO"  # DEBUG also logs what Muse says
     alexa_login: Path | None = None  # one Amazon login for every Echo; STATE_DIR/alexa-login.json when unset
     save_false_wakes: bool = False
     notify_command: str = ""
@@ -62,6 +64,8 @@ def load_settings() -> Settings:
         panel_host=os.environ.get("PANEL_HOST") or "0.0.0.0",
         conf_file=Path(os.environ.get("CONF_FILE") or "/etc/echo-muse/echo-muse.conf"),
         music_assistant_url=os.environ.get("MUSIC_ASSISTANT_URL") or "http://127.0.0.1:8095",
+        music_player=os.environ.get("MUSIC_PLAYER", ""),
+        log_level=log_level(os.environ.get("LOG_LEVEL", "")),
         echo_adb=os.environ.get("ECHO_ADB") or f"{echo_host}:5555",
         notify_command=os.environ.get("NOTIFY_COMMAND", ""),
         save_false_wakes=os.environ.get("SAVE_FALSE_WAKES", "0").lower() in ("1", "true", "yes"),
@@ -70,3 +74,9 @@ def load_settings() -> Settings:
 
 def _optional_path(name: str) -> Path | None:
     return Path(os.environ[name]) if os.environ.get(name) else None
+
+
+def log_level(value: str) -> str:
+    """A level logging knows, else INFO: a typo in the settings must not stop the speaker."""
+    value = value.strip().upper()
+    return value if value in ("DEBUG", "INFO", "WARNING", "ERROR") else "INFO"

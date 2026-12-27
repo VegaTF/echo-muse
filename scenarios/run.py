@@ -32,9 +32,10 @@ class Scenario:
         settings = Settings("127.0.0.1", self.echo.port, "test", "default",
                             PROJECT_ROOT / "build/wakeword/libmuse_wakeword.so", FOLLOW_UP, CONVERSATION, 180,
                             quiet_hours="", state_dir=self.tmp, echo_adb="",
-                            control_socket=self.tmp / "control.sock")
+                            control_socket=self.tmp / "control.sock", panel_port=0)  # never the live panel's port
         self.bridge = Bridge(settings, self.muse)
         self.bridge.detector = FakeDetector()
+        self.muse.act = self.control
         self.task = asyncio.create_task(self.bridge.serve_forever())
         await asyncio.sleep(1.5)  # connected, background learnt
         return self
@@ -232,6 +233,46 @@ async def esta_in_a_question_does_not_close(s: Scenario) -> None:
     s.check_clean_close()
 
 
+async def muses_own_para_does_not_stop_it(s: Scenario) -> None:
+    """Muse's "...para ti" heard back through the microphone is its own voice, not the user's "para"."""
+    await s.wake("¿Qué tiempo hace hoy?")
+    for _ in range(60):
+        await asyncio.sleep(0.1)
+        if s.echo.state == "speaking":
+            break
+    await asyncio.sleep(1.2)  # its last words still in the room as it ends
+    await s.say("Para")
+    await s.until_closed(12)
+    s.check(s.muse.calls[0].barged == 0, "Muse's own words should not cut it")
+    s.check(any(seconds > 2.5 for seconds in s.echo.played), f"the answer should play whole, playbacks {s.echo.played}")
+
+
+async def long_answer_while_working_is_not_delayed(s: Scenario) -> None:
+    """A long answer is no "voy a mirarlo": it plays as it comes, not once Muse is done."""
+    await s.wake("¿Qué tengo esta semana?")
+    started = time.monotonic()
+    for _ in range(100):
+        await asyncio.sleep(0.1)
+        if s.echo.state == "speaking":
+            break
+    waited = time.monotonic() - started
+    s.check(waited < 7.5, f"the answer should start a preamble's length after Muse does, started after {waited:.1f} s")
+    await s.until_closed(20)
+
+
+async def held_answer_is_heard_whole(s: Scenario) -> None:
+    """The answer held while Muse worked plays whole: its "nada" heard back is Muse's voice, not a goodbye."""
+    await s.wake("¿Qué tengo mañana?")
+    for _ in range(100):
+        await asyncio.sleep(0.1)
+        if s.echo.state == "speaking":
+            break
+    await asyncio.sleep(0.8)
+    await s.say("Nada")
+    await s.until_closed(15)
+    s.check(any(seconds > 2.5 for seconds in s.echo.played), f"the answer should play whole, playbacks {s.echo.played}")
+
+
 async def stop_while_working(s: Scenario) -> None:
     await s.wake("¿Cuál es mi próximo turno?")
     await asyncio.sleep(3.5)
@@ -381,6 +422,98 @@ async def volume_by_voice(s: Scenario) -> None:
     s.check(closed is not None, "a volume command should end the turn")
 
 
+async def action_needs_no_answer(s: Scenario) -> None:
+    """As with Alexa: "apaga la luz" is done and the speaker says "Vale", never Muse's "Hecho, he apagado..."."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Enciende la lámpara del salón")
+    closed = await s.until_closed(10)
+    s.check(changes == [-2], f"the action should be done, volume changes {changes}")
+    s.check(closed is not None and closed < 5, f"the call should close once the action is done, closed at {closed}")
+    s.check(len(s.echo.played) == 1 and 0.3 < s.echo.played[0] < 1.5,
+            f"only the speaker's short \"Vale\" should play, playbacks {s.echo.played}")
+    log = [kind for _, kind, _ in s.echo.log]
+    s.check(log[-1:] == ["error"] and s.echo.state == "idle", f"the turn should end cleanly, got {log[-4:]}")
+
+
+async def action_preamble_is_not_heard(s: Scenario) -> None:
+    """Muse says "Intento encenderla" before acting: with the action done, only the speaker's "Vale" is heard."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Enciende la lámpara del salón")
+    closed = await s.until_closed(10)
+    s.check(changes == [-2], f"the action should be done, volume changes {changes}")
+    s.check(len(s.echo.played) == 1 and 0.3 < s.echo.played[0] < 1.5,
+            f"only the speaker's short \"Vale\" should play, playbacks {s.echo.played}")
+    s.check(closed is not None, "the call should close after the action")
+
+
+async def two_actions_in_one_request(s: Scenario) -> None:
+    """"Baja el volumen y pon un temporizador": "Vale" for the first, then the timer's own short answer."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Baja el volumen y pon un temporizador de diez minutos")
+    closed = await s.until_closed(15)
+    s.check(changes == [-2] and len(s.bridge.announcer.alarms.pending()) == 1, "both should be done")
+    s.check(len([seconds for seconds in s.echo.played if seconds > 1.5]) == 1,
+            f"only the timer's answer should be heard after the speaker's \"Vale\", playbacks {s.echo.played}")
+    s.check(closed is not None, "the call should close once Muse is done")
+
+
+async def failed_action_is_explained(s: Scenario) -> None:
+    """The light does not answer: the preamble is left out and Muse's explanation is heard."""
+    async def unreachable(steps):
+        raise ValueError("the device does not answer")
+    s.bridge.change_volume = unreachable
+    await s.wake("Enciende la lámpara del salón")
+    await s.until_closed(12)
+    s.check([round(seconds) for seconds in s.echo.played if seconds > 0.4][:1] == [2],
+            f"only Muse's 2 s explanation should be heard, not the 1 s preamble, playbacks {s.echo.played}")
+
+
+async def timer_is_confirmed_without_preamble(s: Scenario) -> None:
+    """"Pon un temporizador": "voy a intentar ponerlo" is left out, "Diez minutos" is heard."""
+    await s.wake("Pon un temporizador de diez minutos")
+    await s.until_closed(12)
+    s.check(len(s.bridge.announcer.alarms.pending()) == 1, "the timer should be set")
+    s.check(len([seconds for seconds in s.echo.played if seconds > 0.4]) == 1,
+            f"only \"Diez minutos\" should be heard, not the preamble before it, playbacks {s.echo.played}")
+
+
+async def question_starting_with_pon_is_answered(s: Scenario) -> None:
+    """"Pon..." that Muse answers in words (no action): the answer is held only until it ends, then heard whole."""
+    await s.wake("Ponme al día de las noticias")
+    await s.until_closed(12)
+    s.check(any(seconds > 2.5 for seconds in s.echo.played), f"Muse's answer should be heard, playbacks {s.echo.played}")
+
+
+async def action_in_conversation_keeps_talking(s: Scenario) -> None:
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Vamos a hablar")
+    await asyncio.sleep(4)
+    await s.say("Enciende la lámpara del salón")
+    await asyncio.sleep(5)
+    call = s.muse.calls[0]
+    s.check(changes == [-2], f"the action should be done, volume changes {changes}")
+    s.check(s.bridge.turn is not None and s.bridge.turn.active, "the conversation should go on after an action")
+    s.check(call.turns[1:] == ["Ya está, lo he bajado."], f"turns {call.turns}")
+    s.check([seconds > 1.5 for seconds in s.echo.played] == [True, False],
+            f"the first answer, then only the speaker's \"Vale\", playbacks {s.echo.played}")
+    await s.say("Cuéntame el tiempo de mañana")
+    await asyncio.sleep(6)  # a short answer given while working is held until it is whole
+    s.check(len([seconds for seconds in s.echo.played if seconds > 1.5]) == 2,
+            f"the next answer should be heard again, playbacks {s.echo.played}")
+
+
 async def commands_heard_in_a_noisy_room(s: Scenario) -> None:
     changes = []
     async def record(steps):
@@ -503,6 +636,46 @@ async def para_pauses_the_music(s: Scenario) -> None:
     s.check(buttons.presses == [1, 1], f"presses {buttons.presses}")
 
 
+class FakeEchoPlayer:
+    """Music Assistant playing on this Echo."""
+
+    def __init__(self, state: str) -> None:
+        self.current, self.pressed = state, []
+
+    async def state(self) -> str:
+        return self.current
+
+    async def pause(self) -> None:
+        self.pressed.append("pause")
+        self.current = "paused"
+
+    async def resume(self) -> None:
+        self.pressed.append("resume")
+        self.current = "playing"
+
+    async def next(self) -> None:
+        self.pressed.append("next")
+
+    async def previous(self) -> None:
+        self.pressed.append("previous")
+
+
+async def music_assistant_by_voice(s: Scenario) -> None:
+    player = s.bridge.echo_player = FakeEchoPlayer("playing")
+    buttons = music_playing(s)  # the Echo's output runs as with a phone's music: Music Assistant's comes first
+    await s.wake("Para")
+    s.check(await s.until_closed(6) is not None, "the call did not close")
+    await asyncio.sleep(0.5)
+    await s.wake("Siguiente canción")
+    await s.until_closed(6)
+    await asyncio.sleep(0.5)
+    await s.wake("Continúa")
+    await s.until_closed(6)
+    await asyncio.sleep(0.5)
+    s.check(player.pressed == ["pause", "next", "resume"], f"Music Assistant buttons {player.pressed}")
+    s.check(buttons.presses == [], f"the phone's buttons should be left alone, presses {buttons.presses}")
+
+
 async def next_song_by_voice(s: Scenario) -> None:
     buttons = music_playing(s)
     await s.wake("Siguiente canción")
@@ -531,6 +704,12 @@ SCENARIOS = {
     "working_keeps_turn_open": ([Reply("El lunes a las ocho.", filler="Lo miro.", work_before=6)], working_keeps_turn_open),
     "conversation_mode": ([Reply("Claro, ¿de qué hablamos?"), Reply("Vaya, descansa luego.")], conversation_mode),
     "goodbye_closes": ([Reply("Claro, ¿de qué hablamos?"), Reply("De nada.", seconds=0.6)], goodbye_closes),
+    "muses_own_para_does_not_stop_it": ([Reply("Sol y veinte grados, perfecto para salir.", seconds=3.0)],
+                                        muses_own_para_does_not_stop_it),
+    "long_answer_while_working_is_not_delayed": ([Reply("El lunes dentista, el miércoles cena con Ana.", seconds=9.0)],
+                                                  long_answer_while_working_is_not_delayed),
+    "held_answer_is_heard_whole": ([Reply("Mañana no tienes nada en el calendario.", seconds=3.0, filler="Lo miro.",
+                                          work_before=1.0)], held_answer_is_heard_whole),
     "stop_word_cuts_reply": ([Reply("Había una vez...", seconds=15)], stop_word_cuts_reply),
     "sentence_with_para_does_not_stop": ([Reply("¿A qué hora?"), Reply("Alarma a las siete.")], sentence_with_para_does_not_stop),
     "para_inside_a_sentence_does_not_stop": ([Reply("¿A qué hora?"), Reply("Alarma a las siete.")], para_inside_a_sentence_does_not_stop),
@@ -548,6 +727,24 @@ SCENARIOS = {
     "announcement_plays_when_idle": ([], announcement_plays_when_idle),
     "announcement_respects_quiet_hours": ([], announcement_respects_quiet_hours),
     "volume_by_voice": ([Reply("Vale.")], volume_by_voice),
+    "action_needs_no_answer": ([Reply("Hecho, lo he bajado.", action={"command": "volume", "steps": -2})],
+                               action_needs_no_answer),
+    "action_preamble_is_not_heard": ([Reply("Hecho.", filler="Intento encenderla.",
+                                            action={"command": "volume", "steps": -2})], action_preamble_is_not_heard),
+    "two_actions_in_one_request": ([Reply("Diez minutos.", seconds=2.0, action=[
+                                       {"command": "volume", "steps": -2}, {"command": "timer", "duration": "10m"}])],
+                                   two_actions_in_one_request),
+    "failed_action_is_explained": ([Reply("La lámpara no responde.", filler="Intento encenderla.",
+                                          action={"command": "volume", "steps": -2})], failed_action_is_explained),
+    "timer_is_confirmed_without_preamble": ([Reply("Diez minutos.", seconds=1.0, filler="Voy a intentar ponerlo.",
+                                                   action={"command": "timer", "duration": "10m"})],
+                                             timer_is_confirmed_without_preamble),
+    "question_starting_with_pon_is_answered": ([Reply("Hoy destaca la subida del pan y el tiempo seco.", seconds=3.0)],
+                                               question_starting_with_pon_is_answered),
+    "action_in_conversation_keeps_talking": ([Reply("Claro, ¿de qué hablamos?"),
+                                              Reply("Ya está, lo he bajado.", action={"command": "volume", "steps": -2}),
+                                              Reply("Sol todo el día.")],
+                                             action_in_conversation_keeps_talking),
     "commands_heard_in_a_noisy_room": ([Reply("Vale.")], commands_heard_in_a_noisy_room),
     "wake_word_mid_sentence_is_ignored": ([Reply("Las cinco.")], wake_word_mid_sentence_is_ignored),
     "wake_word_said_twice_over_a_tv": ([Reply("Dime.")], wake_word_said_twice_over_a_tv),
@@ -556,6 +753,7 @@ SCENARIOS = {
     "wake_word_then_snooze": ([], wake_word_then_snooze),
     "bluetooth_pairing_by_voice": ([Reply("Vale.")], bluetooth_pairing_by_voice),
     "para_pauses_the_music": ([Reply("Vale.")], para_pauses_the_music),
+    "music_assistant_by_voice": ([Reply("Vale.")], music_assistant_by_voice),
     "next_song_by_voice": ([Reply("Vale.")], next_song_by_voice),
     "music_words_without_music_go_to_muse": ([Reply("¿Siguiente qué?")], music_words_without_music_go_to_muse),
     "echo_restarts": ([Reply("Son las cinco.")], echo_restarts),

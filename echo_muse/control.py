@@ -8,6 +8,7 @@ import time
 from datetime import datetime
 
 from .home import HomeError
+from .music import MusicError
 from .schedule import next_on_days, parse_clock, parse_days, parse_duration
 
 DAY_LETTERS = "LMXJVSD"
@@ -85,11 +86,43 @@ def when(text: str, repeat: str = "") -> tuple[float, str, str]:
     return moment.timestamp(), (f"{moment:%H:%M}" if days else ""), days
 
 
+# Done at once and plain to see (or hear): like Alexa, the speaker answers them with its closing sound, not words
+SILENT_COMMANDS = {"volume", "cancel", "skip", "music"}
+MUSIC_BUTTONS = {"pause", "resume", "next", "previous", "stop"}
+
+
+def has_an_answer(request: dict) -> bool:
+    """Done, and Muse says how in a few words: "Diez minutos.", "A las siete."."""
+    command = request.get("command")
+    return command in ("timer", "alarm", "reminder", "snooze") or (command == "home" and bool(request.get("when")))
+
+
+def needs_no_answer(request: dict) -> bool:
+    command = request.get("command")
+    if command == "home":
+        return request.get("action") in SCHEDULABLE and not request.get("when")
+    return command in SILENT_COMMANDS
+
+
 class Control:
     def __init__(self, bridge) -> None:
         self.bridge = bridge
 
     async def handle(self, request: dict) -> dict:
+        # Either way what Muse said before acting ("voy a intentar...") is over: the speaker's "Vale" replaces its
+        # answer, or Muse's next words (the timer's length, what went wrong) are the answer.
+        try:
+            response = await self._handle(request)
+        except Exception:
+            self.bridge.let_muse_answer()
+            raise
+        if needs_no_answer(request):
+            self.bridge.acted_silently()
+        elif has_an_answer(request):
+            self.bridge.let_muse_answer()
+        return response  # a lookup ("lista") is not the answer yet: what Muse says next may still only announce
+
+    async def _handle(self, request: dict) -> dict:
         command = request.get("command")
         announcer = self.bridge.announcer
         if command == "say":
@@ -113,12 +146,14 @@ class Control:
         if command == "timer":
             seconds = parse_duration(str(request.get("duration", "")))
             alarm = announcer.alarms.add(time.time() + seconds, str(request.get("label", "")), "timer")
+            announcer.prepare(alarm)
             return {"result": f"timer {alarm.id} in {describe(seconds)}"}
         if command == "alarm":
             clock = str(request.get("time", "")).strip()
             clock = f"{clock}:00" if clock.isdigit() else clock  # "alarma 7" is seven o'clock
             due, every, days = when(clock, str(request.get("repeat", "")))
             alarm = announcer.alarms.add(due, str(request.get("label", "")), "alarm", every, days)
+            announcer.prepare(alarm)
             return {"result": f"alarm {alarm.id} at {datetime.fromtimestamp(due):%H:%M on %d/%m}" + repeats(days)}
         if command == "reminder":
             text = str(request.get("text", "")).strip()[:MAX_TEXT]
@@ -126,9 +161,12 @@ class Control:
                 raise ValueError("a reminder needs its text")
             due, clock, days = when(str(request.get("when", "")), str(request.get("repeat", "")))
             alarm = announcer.alarms.add(due, text, "reminder", clock, days)
+            announcer.prepare(alarm)
             return {"result": f"reminder {alarm.id} at {datetime.fromtimestamp(due):%H:%M on %d/%m}" + repeats(days)}
         if command == "skip":
             skipped = announcer.alarms.skip(str(request.get("which", "")))
+            if not skipped:  # nothing done: Muse says so, rather than the speaker's "Vale"
+                raise ValueError("no hay nada con ese nombre que saltar")
             return {"result": f"{skipped} skipped once"}
         if command == "snooze":
             minutes = int(request.get("minutes", 9))
@@ -139,6 +177,8 @@ class Control:
         if command == "cancel":
             removed = announcer.alarms.cancel(str(request.get("which", "")))
             stopped = announcer.stop_ringing() if request.get("which") == "all" else False
+            if not removed and not stopped:
+                raise ValueError("no hay nada con ese nombre que cancelar")
             return {"result": f"{removed} cancelled" + (", ringing stopped" if stopped else "")}
         if command == "list":
             now = time.time()
@@ -163,12 +203,29 @@ class Control:
                               + repeats(days)}
         if command == "home":
             return {"result": await run_home(self.bridge.home, request)}
+        if command == "music":
+            return {"result": await self._music(request)}
         if command == "pair":
             return {"result": self.bridge.start_pairing()}
         if command == "status":
             return {"result": "busy" if self.bridge.busy() else "idle"}
         raise ValueError(f"unknown command {command!r}")
 
+
+    async def _music(self, request: dict) -> str:
+        """Music from Music Assistant (Spotify, Apple Music...) on this Echo: what to play, or one of its buttons."""
+        player = self.bridge.echo_player
+        try:
+            action = str(request.get("action", ""))
+            if action in MUSIC_BUTTONS:
+                await getattr(player, action)()
+                return action
+            query = str(request.get("query", "")).strip()[:MAX_TEXT]
+            if not query:
+                raise ValueError("música: qué poner, o pause | resume | next | previous | stop")
+            return f"playing {await player.play(query, str(request.get('kind', '')))}"
+        except MusicError as error:
+            raise ValueError(str(error)) from None
 
     async def serve(self) -> None:
         socket_path = self.bridge.settings.control_socket

@@ -10,7 +10,7 @@ import wave
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from musegadget.voice_call import FRAME_BYTES, ResponseDone, ResponseStarted, TranscriptDone, Working
+from musegadget.voice_call import FRAME_BYTES, ResponseDone, ResponseStarted, TranscriptDelta, TranscriptDone, Working
 
 from echo_muse.audio import rms
 from echo_muse.wyoming import encode_event, read_event
@@ -156,6 +156,7 @@ class Reply:
     seconds: float = 2.0             # how long Muse talks
     work_before: float = 0.0         # Muse looks something up before the reply ("Working" with no speech)
     filler: str | None = None        # a short "lo miro" before the work, as Muse does
+    action: dict | list | None = None  # `altavoz` requests Muse runs while working, before it talks
 
 
 @dataclass
@@ -165,12 +166,13 @@ class FakeMuse:
     replies: list[Reply] = field(default_factory=list)
     deaf: bool = False  # hears voice in the noise but never takes a request, as a server VAD can
     calls: list["FakeCall"] = field(default_factory=list)
+    act: object = None  # runs a Reply's action, as Muse's tool would (set by the scenario)
 
     async def ensure(self):
         return object()
 
     def new_call(self, session, *, on_event, follow_up_seconds, max_call_seconds):
-        call = FakeCall(self.replies, on_event, idle_timeout=follow_up_seconds, deaf=self.deaf)
+        call = FakeCall(self.replies, on_event, idle_timeout=follow_up_seconds, deaf=self.deaf, act=self.act)
         self.calls.append(call)
         return call
 
@@ -183,8 +185,8 @@ class FakeCall:
     END_SILENCE = 0.6
     SPEECH_TIMEOUT = 5.0
 
-    def __init__(self, replies, on_event, idle_timeout, deaf=False) -> None:
-        self.deaf = deaf
+    def __init__(self, replies, on_event, idle_timeout, deaf=False, act=None) -> None:
+        self.deaf, self.act = deaf, act
         self.replies = replies
         self.on_event = on_event
         self.idle_timeout = idle_timeout
@@ -247,6 +249,10 @@ class FakeCall:
         if reply.filler:
             await self._speak(reply.filler, 1.0)
         await asyncio.sleep(reply.work_before)
+        for action in ([reply.action] if isinstance(reply.action, dict) else reply.action or []):
+            if self.act:
+                await self.act(**action)
+                await asyncio.sleep(0.3)
         await self._speak(reply.text, reply.seconds)
         self.on_event(Working(False))
 
@@ -254,6 +260,10 @@ class FakeCall:
         self._cut.clear()
         self._speaking = True
         self.on_event(ResponseStarted("r"))
+        first, _, rest = text.partition(" ")  # the words come in pieces, ahead of its voice
+        self.on_event(TranscriptDelta("r", first))
+        if rest:
+            self.on_event(TranscriptDelta("r", " " + rest))
         tone = array.array("h", (int(3000 * math.sin(2 * math.pi * 220 * i / 24000)) for i in range(960))).tobytes()
         end = time.monotonic() + seconds
         while time.monotonic() < end and not self._cut.is_set():

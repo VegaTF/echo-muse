@@ -9,7 +9,7 @@ from .chime import alarm_tone, attention_chime, closing_chime
 from .echo_output import EchoOutput
 from .policy import in_quiet_hours, someone_home
 from .schedule import Alarm, Alarms
-from .tts import PhraseCache, synthesize
+from .tts import PhraseCache
 
 log = logging.getLogger(__name__)
 
@@ -22,9 +22,7 @@ PACE_SECONDS = 0.1
 PACE_LEAD_SECONDS = 0.3  # how far ahead of the speaker the audio is sent
 # Past this, ringing would only confuse: the speaker says which one it missed instead.
 LATE_ALARM_SECONDS = 600
-
-
-REMINDER_PAUSE_SECONDS = 1.5
+ALARM_VOICE_WAIT_SECONDS = 2.0  # what a due alarm or reminder waits for Muse's voice before the local one
 
 
 def missed_alarm_text(alarm: Alarm) -> str:
@@ -45,6 +43,13 @@ def failed_action_text(alarm: Alarm, error: Exception) -> str:
 
 def reminder_text(alarm: Alarm) -> str:
     return f"Recordatorio: {alarm.label.rstrip('.')}."
+
+
+def spoken_text(alarm: Alarm) -> str:
+    """What the speaker says when it is due ("" for none: an unnamed timer only rings)."""
+    if alarm.kind == "reminder":
+        return reminder_text(alarm)
+    return alarm.label.capitalize() + "." if alarm.label and alarm.kind != "action" else ""
 
 
 @dataclass
@@ -75,6 +80,7 @@ class Announcer:
             return "not said: quiet hours (urgent overrides)"
         if not urgent and not await someone_home(self.presence_hosts):
             return "not said: nobody is home"
+        self.prepare_text(text)
         await self.queue.put(Announcement(text))
         return "queued"
 
@@ -97,6 +103,20 @@ class Announcer:
         self.queue.put_nowait(Announcement("", chime=True))
         return again
 
+    def prepare(self, alarm: Alarm) -> None:
+        """Fetches what it will say now, in Muse's voice, so it plays on time even if Muse is slow or away then."""
+        self.prepare_text(spoken_text(alarm))
+
+    def prepare_text(self, text: str) -> None:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return  # at start-up: fetched when it is due
+        if text and self.phrases is not None:
+            task = asyncio.create_task(self.phrases.get(text))
+            self._acting.add(task)
+            task.add_done_callback(self._acting.discard)
+
     # --- background ------------------------------------------------------------------------------
 
     async def watch_alarms(self) -> None:
@@ -108,8 +128,7 @@ class Announcer:
                     self._acting.add(task)  # held, or the loop may drop it half done
                     task.add_done_callback(self._acting.discard)
                     continue
-                text = alarm.label.capitalize() + "." if alarm.label else ""
-                await self.queue.put(Announcement(text, alarm))
+                await self.queue.put(Announcement(spoken_text(alarm), alarm))
             await asyncio.sleep(1)
 
     async def _act(self, alarm: Alarm) -> None:
@@ -127,21 +146,33 @@ class Announcer:
     async def run(self) -> None:
         while True:
             item = await self.queue.get()
+            # Its voice first, then the wait: fetched once the speaker is free, a call could start meanwhile.
+            text = "" if item.chime or self._missed(item) else (
+                spoken_text(item.alarm) if item.alarm is not None else item.text)
+            spoken = await self._voice(text, on_time=item.alarm is not None) if text else None
             writer = await self._wait_until_free()
             try:
                 if item.chime:
                     await self._play(writer, closing_chime(), 24000)
-                elif item.alarm is not None and time.time() - item.alarm.due > LATE_ALARM_SECONDS:
+                elif self._missed(item):
                     log.info("%s %s missed", item.alarm.kind, item.alarm.id)
                     self.bridge.add_notice(missed_alarm_text(item.alarm))  # told on the next call, not out of the blue
                 elif item.alarm is not None and item.alarm.kind == "reminder":
-                    await self._remind(writer, item.alarm)
+                    await self._remind(writer, item.alarm, spoken)
                 elif item.alarm is not None:
-                    await self._ring(writer, item)
+                    await self._ring(writer, item, spoken)
                 else:
-                    await self._announce(writer, item.text)
+                    await self._announce(writer, item.text, spoken)
             except Exception as error:  # one bad announcement must not stop the rest
                 log.warning("announcement failed: %s", error)
+
+    async def _voice(self, text: str, on_time: bool) -> tuple[bytes, int] | None:
+        # Due now: Muse's voice if ready (prepared when it was set), else the local one, never late.
+        return await self.phrases.get(text, ALARM_VOICE_WAIT_SECONDS) if on_time else await self.phrases.get(text)
+
+    @staticmethod
+    def _missed(item: Announcement) -> bool:
+        return item.alarm is not None and time.time() - item.alarm.due > LATE_ALARM_SECONDS
 
     async def _wait_until_free(self):
         while True:
@@ -166,26 +197,23 @@ class Announcer:
         if stop is None or not stop.is_set():
             await asyncio.sleep(PACE_LEAD_SECONDS + PLAYBACK_MARGIN)
 
-    async def _announce(self, writer, text: str) -> None:
-        pcm, rate = await synthesize(text)
+    async def _announce(self, writer, text: str, spoken: tuple[bytes, int] | None) -> None:
+        if spoken is None:
+            raise ConnectionError("no voice to say it with")
         log.info("announcing %d characters", len(text))
         await self._play(writer, attention_chime(), 24000)
-        await self._play(writer, pcm, rate)
+        await self._play(writer, *spoken)
 
-    async def _remind(self, writer, alarm: Alarm) -> None:
-        """A chime and the reminder said twice, as a stock Echo does: nothing to stop, nothing ringing."""
-        spoken = await self.phrases.get(reminder_text(alarm))
+    async def _remind(self, writer, alarm: Alarm, spoken: tuple[bytes, int] | None) -> None:
+        """A chime and the reminder said once: nothing to stop, nothing ringing."""
         if spoken is None:
             self.bridge.add_notice(missed_alarm_text(alarm))  # no voice right now: at the next call, not lost
             return
         log.info("reminder %s said", alarm.id)
         await self._play(writer, attention_chime(), 24000)
         await self._play(writer, *spoken)
-        await asyncio.sleep(REMINDER_PAUSE_SECONDS)
-        await self._play(writer, *spoken)
 
-    async def _ring(self, writer, item: Announcement) -> None:
-        spoken = await self.phrases.get(item.text) if item.text else None
+    async def _ring(self, writer, item: Announcement, spoken: tuple[bytes, int] | None) -> None:
         self.ringing = True
         self._stop_ring.clear()
         self.last_rung, self._last_rung_at = item.alarm, time.monotonic()

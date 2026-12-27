@@ -11,6 +11,13 @@
 - Las alarmas del panel dicen en español cuándo suenan ("hoy 14:00"); el instalador avisa si el servidor está en
   hora UTC.
 - El anillo ámbar respira de forma continua, sin saltos.
+- Muse habla como Alexa en el altavoz: tras una acción, un «Vale» del propio altavoz; lo que anuncia antes de
+  hacer algo («voy a mirar el tiempo») no se oye; si algo falla, una frase con el motivo.
+- Música por voz con Music Assistant: «pon Pablo Alborán» suena en el Echo, y «para», «siguiente» o «continúa»
+  la controlan.
+- La voz del altavoz es la de Muse, también en recordatorios y temporizadores; los recordatorios se dicen una vez.
+- La propia voz de Muse ya no corta ni cierra la llamada («…para ti», «no tienes nada»), ni Muse se responde a sí
+  misma; «más» o «todo» sueltos tampoco la cierran.
 - README con lo que está probado y lo que no.
 
 ## 0.1.0 (27/12/2026)

@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from echo_muse import conf_file
+from echo_muse.config import log_level
 
 
 class ConfFileTest(unittest.TestCase):
@@ -21,6 +22,14 @@ class ConfFileTest(unittest.TestCase):
         conf_file.update(self.path, {"WAKE_VERIFIER": None})
         self.assertNotIn("WAKE_VERIFIER", conf_file.read(self.path))
         self.assertEqual(conf_file.commented(self.path)["WAKE_VERIFIER"], "/v.pkl")
+
+
+
+class LogLevelTest(unittest.TestCase):
+    def test_a_typo_falls_back_to_info_instead_of_stopping_the_speaker(self):
+        self.assertEqual(log_level(" debug "), "DEBUG")
+        self.assertEqual(log_level("verbose"), "INFO")
+        self.assertEqual(log_level(""), "INFO")
 
 
 if __name__ == "__main__":
