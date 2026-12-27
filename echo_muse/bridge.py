@@ -630,6 +630,8 @@ class Bridge:
     async def _prewarm(self) -> None:
         try:
             await self.muse.ensure()
+        except ValueError as error:  # which Muse to call: its message names what to set, without any token
+            log.error("Muse not ready: %s", error)
         except Exception as error:
             log.warning("Muse not ready yet (%s)", type(error).__name__)
 

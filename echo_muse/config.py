@@ -38,13 +38,12 @@ class Settings:
 def load_settings() -> Settings:
     try:
         echo_host = os.environ["ECHO_HOST"]
-        muse_vm_id = os.environ["MUSE_VM_ID"]
     except KeyError as missing:
         raise SystemExit(f"Missing environment variable {missing}; see .env.example") from None
     return Settings(
         echo_host=echo_host,
         echo_port=int(os.environ.get("ECHO_PORT", "16700")),
-        muse_vm_id=muse_vm_id,
+        muse_vm_id=os.environ.get("MUSE_VM_ID", ""),  # empty: the account's only Muse
         wake_sensitivity=os.environ.get("WAKE_SENSITIVITY", "default"),
         wake_library=Path(os.environ.get(
             "WAKE_LIBRARY", PROJECT_ROOT / "build" / "wakeword" / "libmuse_wakeword.so")),

@@ -61,7 +61,7 @@ conectar un equipo Linux a Muse:
 4. Compila su palabra de activación ("Hey Muse") dentro del repositorio de echo-muse, una vez clonado (paso 5):
    `linux/wakeword/build.sh --out <echo-muse>/build/wakeword`.
 
-**Vas bien si** `musegadget vms` lista tu Muse: anota su identificador para el paso 6.
+**Vas bien si** la línea `paired:` de `sudo musegadget info` dice `yes`.
 
 ## 5. Ajustar el Echo para echo-muse
 
@@ -105,7 +105,7 @@ narrar las acciones y con la orden `altavoz` para temporizadores, alarmas y volu
 |---|---|
 | No hace caso a "Hey Muse" | `journalctl -u echo-muse -f` mientras lo dices; sube `WAKE_SENSITIVITY` a `high`. |
 | El registro dice que no encuentra el Echo | La IP en `ECHO_HOST`, y que el Echo tenga `PROTO=wyoming` ([docs/echo.md](echo.md)). |
-| Se activa pero Muse no contesta | `MUSE_VM_ID` y que `musegadget vms` funcione; el estado del servicio `musegadget`. |
+| Se activa pero Muse no contesta | `journalctl -u echo-muse`: si tu cuenta tiene varios Muse, dice qué poner en `MUSE_VM_ID`. Y `sudo musegadget info` y el servicio `musegadget`. |
 | Muse anuncia lo que va a hacer o se enrolla | Vuelve a mandarle el mensaje de [docs/muse.md](muse.md). |
 | «Pon…» no suena en el Echo | Que el Echo salga entre los altavoces de Music Assistant ([docs/musica.md](musica.md)). |
 | Volumen, botones o Bluetooth no responden | `adb connect <ip-del-echo>:5555` desde el servidor y `ADB_HOME` en la configuración. |

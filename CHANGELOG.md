@@ -2,6 +2,8 @@
 
 ## 0.2.0 (27/12/2026)
 
+- `MUSE_VM_ID` ya no hace falta si tu cuenta tiene un solo Muse; con varios, el registro dice cuáles hay. La guía
+  manual pedía un comando del SDK que no existe (`musegadget vms`).
 - Panel rediseñado: una página por sección, con versión para el móvil, y el logo de echo-muse.
 - Casa en el panel: los aparatos y rutinas de Alexa en cuadros; tocar uno lo enciende o cambia brillo, color o
   temperatura.

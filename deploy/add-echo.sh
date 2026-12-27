@@ -24,7 +24,7 @@ if [ ! -f "$CONF" ]; then
     # Its own panel, on the next port after the ones taken
     echo "PANEL_PORT=$((8780 + $(ls /etc/echo-muse/*.conf | wc -l) - 1))" >> "$CONF"
     chmod 600 "$CONF"
-    echo "created $CONF: fill in ECHO_HOST and MUSE_VM_ID"
+    echo "created $CONF: fill in ECHO_HOST (MUSE_VM_ID as in the first one, if you set it)"
 fi
 
 for unit in musegadget@.service echo-muse@.service; do
@@ -38,7 +38,7 @@ systemctl restart echo-muse-guard 2>/dev/null || true
 cat <<NEXT
 
 Next, for the Echo "$NAME":
-  1. Fill in $CONF (ECHO_HOST, and MUSE_VM_ID as for the first one).
+  1. Fill in $CONF (ECHO_HOST, and MUSE_VM_ID as in the first one if you set it).
   2. Pair it with Muse as its own device:
        sudo MUSEGADGET_STATE_DIR=/var/lib/musegadget-$NAME MUSEGADGET_RUN_AS=muse-$NAME $VENV/bin/musegadget pair
   3. sudo systemctl restart musegadget@$NAME echo-muse@$NAME echo-muse-guard

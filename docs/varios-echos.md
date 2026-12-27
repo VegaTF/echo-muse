@@ -16,7 +16,7 @@ sus alarmas, sus avisos y su volumen.
    sudo ./install.sh --echo salon
    ```
 
-3. Rellena `/etc/echo-muse/salon.conf` (`ECHO_HOST`, y `MUSE_VM_ID` igual que en el primero).
+3. Rellena `ECHO_HOST` en `/etc/echo-muse/salon.conf` (y `MUSE_VM_ID` igual que en el primero, si lo pusiste).
 4. Vincúlalo con Muse como un aparato nuevo (el instalador te da el comando exacto).
 5. `sudo systemctl restart musegadget@salon echo-muse@salon echo-muse-guard`
 

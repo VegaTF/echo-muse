@@ -112,9 +112,8 @@ La [guía de montaje](docs/guia.md) cuenta cada paso en detalle y cómo comproba
    git clone https://github.com/VegaTF/echo-muse && cd echo-muse
    sudo ./install.sh
    ```
-4. **Configúralo**: en `/etc/echo-muse/echo-muse.conf`, escribe la IP del Echo en `ECHO_HOST` y el identificador de
-   Muse en `MUSE_VM_ID` (lo da `musegadget vms`). El resto de ajustes ya viene configurado y está explicado en
-   [.env.example](.env.example).
+4. **Configúralo**: en `/etc/echo-muse/echo-muse.conf`, escribe la IP del Echo en `ECHO_HOST`. El resto de ajustes
+   ya viene configurado y está explicado en [.env.example](.env.example).
    ```sh
    sudo usermod -aG muse <cuenta-de-muse>     # para que Muse pueda manejar el altavoz
    sudo systemctl restart echo-muse

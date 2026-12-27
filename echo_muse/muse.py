@@ -17,6 +17,23 @@ WAKE_SPEECH_TIMEOUT = 5.0
 CHAT_FAILURES_TO_GIVE_UP = 2
 
 
+def choose_vm(vms: list[dict], wanted: str) -> dict:
+    """The Muse to call: the one MUSE_VM_ID names, or the account's only one. Errors name the ids, never tokens."""
+    ids = ", ".join(muse_api.vm_session_id(vm) for vm in vms)
+    if wanted:
+        matches = [vm for vm in vms if muse_api.vm_session_id(vm) == wanted]
+        if len(matches) != 1:
+            raise ValueError(f"MUSE_VM_ID is none of this account's Muse: {ids or 'it has none'}")
+        return matches[0]
+    if not vms:
+        raise ValueError("this account has no Muse")
+    if len(vms) > 1:
+        raise ValueError(f"this account has {len(vms)} Muse: set MUSE_VM_ID to one of {ids}")
+    if not muse_api.vm_session_id(vms[0]):
+        raise ValueError("this account's Muse has no id to call it by")
+    return vms[0]
+
+
 class MuseLink:
     """Keeps one transport to the Muse VM open so a wake word only has to admit a call."""
 
@@ -59,13 +76,11 @@ class MuseLink:
             muse_api.api_root(pairing.get("api_url_v2", ""))), muse_api.FETCH_TIMEOUT_S)
         if status != 200:
             raise ConnectionError(f"Muse VM lookup failed with HTTP {status}")
-        matches = [vm for vm in vms if muse_api.vm_session_id(vm) == self.vm_id]
-        if len(matches) != 1:
-            raise ValueError("MUSE_VM_ID must match exactly one leased VM")
+        vm = choose_vm(vms, self.vm_id)
         owner = config.pairing_owner(pairing)
         session = LinkSession(
             noise_host=server_hosts.noise_host(pairing.get("noise_host")),
-            vm_id=self.vm_id, vm_auth_token=matches[0]["vm_auth_token"], app_id="hatch-web",
+            vm_id=muse_api.vm_session_id(vm), vm_auth_token=vm["vm_auth_token"], app_id="hatch-web",
             register_device=False,
             device=DeviceDescription(self.node_id, "Echo Dot", __version__, {}),
             run_command=lambda *unused: {"ok": False, "error": "unsupported command"},

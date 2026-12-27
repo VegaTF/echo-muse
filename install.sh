@@ -54,7 +54,7 @@ step "Configuration"
 mkdir -p "$CONF_DIR"
 if [ ! -f "$CONF" ]; then
     install -m 600 "$ROOT/.env.example" "$CONF"
-    echo "created $CONF: fill in ECHO_HOST and MUSE_VM_ID, then: systemctl restart echo-muse"
+    echo "created $CONF: fill in ECHO_HOST (MUSE_VM_ID only if the log asks for it), then: systemctl restart echo-muse-guard echo-muse"
 else
     echo "$CONF kept"
 fi
@@ -87,7 +87,7 @@ systemctl daemon-reload
 systemctl enable --now echo-muse-backup.timer >/dev/null
 systemctl enable echo-muse-guard >/dev/null && systemctl restart echo-muse-guard
 systemctl enable echo-muse >/dev/null
-if grep -qE '^(ECHO_HOST|MUSE_VM_ID)=$' "$CONF"; then
+if grep -qE '^ECHO_HOST=$' "$CONF"; then  # MUSE_VM_ID may stay empty: the account's only Muse
     echo "echo-muse enabled; start it once $CONF is filled in"
 else
     "$ROOT/deploy/restart-when-idle.sh"
