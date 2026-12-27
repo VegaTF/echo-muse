@@ -432,7 +432,7 @@ function drawMusic(m) {
       el('a', { href: 'https://github.com/VegaTF/echo-muse/blob/main/docs/musica.md' }, 'cómo'), ') y conéctalos desde aquí.');
     return;
   }
-  if (m.error) {
+  if (m.error && m.linked !== false) {
     $('music-lead').textContent = m.error;
     return;
   }
@@ -445,6 +445,7 @@ function drawMusic(m) {
     $('music-password').autocomplete = creating ? 'new-password' : 'current-password';
     $('music-account-send').textContent = creating ? 'Crear cuenta' : 'Enlazar';
     form.dataset.mode = creating ? 'music_create' : 'music_sign_in';
+    $('music-error').textContent = m.error || '';
     form.hidden = false;
     return;
   }
@@ -514,14 +515,18 @@ function field(entry) {
   }
   let input;
   if (entry.options && entry.options.length) {
+    // option values go back as the index, so a number stays a number when it is read (readFields)
     input = el('select', { id, name: entry.key, class: 'input' },
-      ...entry.options.map((option) => el('option', { value: String(option.value) }, option.title ?? String(option.value))));
+      ...entry.options.map((option, index) => el('option', { value: String(index) }, option.title ?? String(option.value))));
+    input.multiple = Boolean(entry.multi_value);
+    const chosen = [entry.value ?? entry.default_value].flat();
+    for (const [index, option] of entry.options.entries()) input.options[index].selected = chosen.includes(option.value);
   } else {
     const type = entry.type === 'secure_string' ? 'password' : ['integer', 'float'].includes(entry.type) ? 'number' : 'text';
     input = el('input', { id, name: entry.key, class: 'input', type, autocomplete: 'off' });
   }
   const value = entry.value ?? entry.default_value;
-  if (value != null) input.value = String(value);
+  if (value != null && !entry.options?.length) input.value = String(value);
   if (entry.required) input.required = true;
   return el('div', { class: 'stack' }, el('label', { for: id }, label,
     entry.description ? el('span', { class: 'sub' }, entry.description) : null), input);
@@ -533,6 +538,10 @@ function readFields(entries) {
     const input = $(`flow-${entry.key}`);
     if (!input) continue;
     if (entry.type === 'boolean') values[entry.key] = input.checked;
+    else if (entry.options?.length) {
+      const picked = [...input.selectedOptions].map((option) => entry.options[Number(option.value)].value);
+      values[entry.key] = entry.multi_value ? picked : picked[0] ?? null;
+    }
     else if (['integer', 'float'].includes(entry.type)) values[entry.key] = input.value === '' ? null : Number(input.value);
     else values[entry.key] = input.value;
   }
@@ -541,6 +550,7 @@ function readFields(entries) {
 
 function pollStep() {
   clearTimeout(flow.timer);
+  if (!flow.id) return;  // the placeholder while Music Assistant starts the flow
   flow.timer = setTimeout(async () => {
     if (!flow || !$('flow').open) return;
     try {

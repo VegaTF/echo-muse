@@ -17,6 +17,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from aiohttp import web
 
@@ -92,17 +93,19 @@ class RecentWarnings(logging.Handler):
 
 
 FLOW_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
-HOST = re.compile(r"[A-Za-z0-9.-]{1,253}|\[[0-9A-Fa-f:]{2,45}\]")
+HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+HOST = re.compile(rf"{HOST_LABEL}(?:\.{HOST_LABEL})*|\[[0-9A-Fa-f:.]{{2,45}}\]")
 
 
 def music_base_url(panel_host: str, music_url: str) -> str:
-    """Music Assistant at the address the panel is reached by: a sign-in window it opens (Apple Music) has to come
-    back to it from the user's own browser, over the LAN or a VPN alike."""
-    host = panel_host.rsplit(":", 1)[0] if not panel_host.endswith("]") else panel_host
+    """Music Assistant at the address the panel is reached by, on Music Assistant's own port: a sign-in window it
+    opens (Apple Music) has to come back to it from the user's own browser, over the LAN or a VPN alike."""
+    host = panel_host if panel_host.endswith("]") else panel_host.rsplit(":", 1)[0] if ":" in panel_host else panel_host
     if not HOST.fullmatch(host):
         raise ValueError("dirección no válida")
-    port = music_url.rsplit(":", 1)[-1].strip("/") if music_url.count(":") == 2 else "8095"
-    return f"http://{host}:{port}"
+    address = urlsplit(music_url)
+    port = address.port or (443 if address.scheme == "https" else 80)
+    return f"{address.scheme or 'http'}://{host}:{port}"
 
 
 # What a card in Casa can send (see Home.cards); anything else stays with Muse and the voice.
@@ -317,15 +320,15 @@ class Panel:
             username, password = str(body.get("username", "")), str(body.get("password", ""))
             if not username.strip() or not password:
                 raise ValueError("faltan el usuario o la contraseña")
+            base_url = music_base_url(body["panel_host"], music.url)
             if action == "music_sign_in":
-                await music.sign_in(username, password)
+                await music.sign_in(username, password, base_url)
             else:
-                await music.create_account(username, password, music_base_url(body["panel_host"], music.url))
+                await music.create_account(username, password, base_url)
             return "music linked"
-        if action == "music_forget":
-            music.forget()
-            return "music unlinked"
         if action == "music_start":
+            # the address may differ from last time (at home, or over the VPN): the sign-in has to come back here
+            await music.point_at(music_base_url(body["panel_host"], music.url))
             return await music.start(str(body.get("domain", "")))
         flow_id = str(body.get("flow_id", ""))
         if not FLOW_ID.fullmatch(flow_id):

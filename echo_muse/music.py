@@ -9,7 +9,9 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-TIMEOUT_SECONDS = 20
+INFO_TIMEOUT_SECONDS = 5
+# Music Assistant waits up to 120 s for a setup step (sign-in windows, pairing): wait longer than that
+CALL_TIMEOUT_SECONDS = 150
 TOKEN_NAME = "echo-muse"
 # Music providers that are Music Assistant's own plumbing, not a service to sign in to
 NOT_SERVICES = {"builtin", "filesystem_local", "filesystem_smb", "url"}
@@ -33,30 +35,37 @@ class MusicAssistant:
         return self.token_file.exists()
 
     async def create_account(self, username: str, password: str, base_url: str) -> None:
-        """First start: makes the admin account, finishes onboarding and points Music Assistant at the address the
-        panel is reached by, so a sign-in window it opens (Apple Music) comes back to it."""
+        """First start: makes the admin account. One that already exists (made in Music Assistant's own page, or a
+        first try cut off) is signed in instead."""
         status, answer = await self._http("POST", "/setup", {"username": username.strip(), "password": password,
                                                              "device_name": TOKEN_NAME})
         if status == 409:
-            raise MusicError("Music Assistant ya tiene cuenta: entra con ella.")
+            return await self.sign_in(username, password, base_url)
         if status != 200 or not isinstance(answer, dict) or not answer.get("token"):
             error = answer.get("error") if isinstance(answer, dict) else None
             raise MusicError(_setup_error(error or f"respuesta {status}"))
-        session = answer["token"]
-        await self._call("config/onboard_complete", session)
-        await self._call("config/core/save", session, domain="webserver", values={"base_url": base_url})
-        self._keep(await self._call("auth/token/create", session, name=TOKEN_NAME))
+        await self._link(answer["token"], base_url)
 
-    async def sign_in(self, username: str, password: str) -> None:
+    async def sign_in(self, username: str, password: str, base_url: str) -> None:
         status, answer = await self._http("POST", "/auth/login", {
             "provider_id": "builtin", "credentials": {"username": username.strip(), "password": password},
             "device_name": TOKEN_NAME})
         if status != 200 or not isinstance(answer, dict) or not answer.get("token"):
             raise MusicError("Usuario o contraseña de Music Assistant incorrectos.")
-        self._keep(await self._call("auth/token/create", answer["token"], name=TOKEN_NAME))
+        await self._link(answer["token"], base_url)
 
-    def forget(self) -> None:
-        self.token_file.unlink(missing_ok=True)
+    async def point_at(self, base_url: str) -> None:
+        """Music Assistant at the address the user reaches the panel by: a sign-in window it opens (Apple Music)
+        has to come back to it from that same browser."""
+        await self.call("config/core/save", domain="webserver", values={"base_url": base_url})
+
+    async def _link(self, session: str, base_url: str) -> None:
+        """Finishes the first-run setup if it is still open, then keeps a long-lived token in place of the session."""
+        _, info = await self._http("GET", "/info")
+        if isinstance(info, dict) and not info.get("onboard_done"):
+            await self._call("config/onboard_complete", session)
+        await self._call("config/core/save", session, domain="webserver", values={"base_url": base_url})
+        self._keep(await self._call("auth/token/create", session, name=TOKEN_NAME))
 
     # --- what is connected ---------------------------------------------------------------------
 
@@ -71,8 +80,11 @@ class MusicAssistant:
                   "version": info.get("server_version", "")}
         if not (result["onboarded"] and self.linked):
             return result
-        configs = await self.call("config/providers")
-        manifests = await self.call("providers/manifests")
+        try:
+            configs = await self.call("config/providers")
+            manifests = await self.call("providers/manifests")
+        except MusicError as error:
+            return {**result, "linked": self.linked, "error": str(error)}
         services = [{"domain": c["domain"], "name": c.get("name") or c["domain"], "error": c.get("last_error")}
                     for c in configs if c.get("type") == "music" and c["domain"] not in NOT_SERVICES]
         connected = {service["domain"] for service in services}
@@ -108,10 +120,14 @@ class MusicAssistant:
         return await self._call(command, self.token_file.read_text().strip(), **args)
 
     async def _call(self, command: str, token: str, **args):
-        status, answer = await self._http("POST", "/api", {"command": command, "args": args,
-                                                           "message_id": TOKEN_NAME}, token)
+        try:
+            status, answer = await self._http("POST", "/api", {"command": command, "args": args,
+                                                               "message_id": TOKEN_NAME}, token)
+        except OSError as error:
+            log.warning("Music Assistant %s: %r", command, error)
+            raise MusicError("Music Assistant no responde: prueba otra vez en un momento.") from error
         if status == 401:
-            self.forget()
+            self.token_file.unlink(missing_ok=True)
             raise MusicError("Music Assistant ya no acepta el enlace: vuelve a entrar con tu cuenta.")
         if status != 200:
             details = answer.get("details") if isinstance(answer, dict) else answer
@@ -124,6 +140,7 @@ class MusicAssistant:
         self.token_file.parent.mkdir(parents=True, exist_ok=True)
         descriptor = os.open(self.token_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w") as file:
+            os.fchmod(file.fileno(), 0o600)  # O_CREAT's mode does not apply to a file that was already there
             file.write(token)
         log.info("Music Assistant linked")
 
@@ -132,7 +149,7 @@ class MusicAssistant:
         headers = {"Accept-Language": "es"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        timeout = aiohttp.ClientTimeout(total=TIMEOUT_SECONDS)
+        timeout = aiohttp.ClientTimeout(total=INFO_TIMEOUT_SECONDS if path == "/info" else CALL_TIMEOUT_SECONDS)
         try:
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.request(method, self.url + path, json=body, headers=headers) as response:
@@ -141,8 +158,8 @@ class MusicAssistant:
                         return response.status, json.loads(text) if text else None
                     except ValueError:
                         return response.status, {"details": text[:200]}
-        except aiohttp.ClientError as error:
-            raise OSError(str(error)) from error
+        except (aiohttp.ClientError, TimeoutError) as error:  # unreachable or too slow alike
+            raise OSError(str(error) or type(error).__name__) from error
 
 
 def _setup_error(error: str) -> str:

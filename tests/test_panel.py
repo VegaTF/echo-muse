@@ -114,7 +114,13 @@ class MusicBaseUrlTest(unittest.TestCase):
         self.assertEqual(music_base_url("vserver.lan:8780", "http://127.0.0.1:9000"), "http://vserver.lan:9000")
         self.assertEqual(music_base_url("[fd00::1]:8780", "http://127.0.0.1:8095"), "http://[fd00::1]:8095")
 
+    def test_the_port_comes_from_the_music_assistant_address(self):
+        self.assertEqual(music_base_url("h:8780", "http://[::1]:9000"), "http://h:9000")
+        self.assertEqual(music_base_url("h:8780", "http://ma.lan"), "http://h:80")
+        self.assertEqual(music_base_url("h:8780", "http://127.0.0.1:8095/x"), "http://h:8095")
+        self.assertEqual(music_base_url("h", "http://127.0.0.1:8095"), "http://h:8095")
+
     def test_a_forged_host_is_refused(self):
-        for host in ("evil.com/x:8780", "a b:1", "@evil:1"):
+        for host in ("evil.com/x:8780", "a b:1", "@evil:1", "-evil.com:1", "...:1"):
             with self.assertRaises(ValueError):
                 music_base_url(host, "http://127.0.0.1:8095")

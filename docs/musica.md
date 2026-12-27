@@ -22,7 +22,9 @@ panel.
 2. En el panel, **Música › Crear cuenta**: elige usuario y contraseña de Music Assistant. El panel la crea, se queda
    solo con un token (`STATE_DIR/music-assistant.token`, 0600) y apunta Music Assistant a la dirección por la que
    entras al panel. Music Assistant solo deja crear la cuenta en los 15 minutos siguientes a arrancar: si se pasa,
-   `sudo docker restart music-assistant` y otra vez.
+   `sudo docker restart music-assistant` y otra vez. Créala nada más instalarlo: mientras no tenga cuenta, en esos
+   15 minutos cualquiera de tu red podría crearla y quedarse de administrador. Si ya la tenías, el panel entra con
+   ella.
 3. **Conectar Spotify / Apple Music / …**: el panel sigue los pasos de Music Assistant; el inicio de sesión se abre en
    una ventana del propio servicio y vuelve solo. Spotify pide Premium; Apple Music, suscripción, y su integración
    es no oficial (el token caduca y hay que reconectar de vez en cuando).
