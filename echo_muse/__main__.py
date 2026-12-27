@@ -11,7 +11,7 @@ def main() -> None:
     settings = load_settings()
     # DEBUG adds what Muse says to the log: for checking its manners, not to keep (it may be personal)
     logging.getLogger("echo_muse").setLevel(settings.log_level)
-    bridge = Bridge(settings, MuseLink(settings.muse_vm_id))
+    bridge = Bridge(settings, MuseLink(settings.muse_vm_id, settings.state_dir / "muse-chat"))
     asyncio.run(bridge.serve_forever())
 
 

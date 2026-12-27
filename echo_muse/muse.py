@@ -1,6 +1,8 @@
 """A persistent link to the user's Muse, adapted from `musegadget voice-call` (musegadget/cli.py)."""
 import asyncio
 import logging
+import uuid
+from pathlib import Path
 
 from musegadget import __version__, config, identity, muse_api, server_hosts, tls
 from musegadget.link_client import DeviceDescription, LinkSession
@@ -12,11 +14,17 @@ log = logging.getLogger(__name__)
 WAKE_SPEECH_TIMEOUT = 5.0
 
 
+CHAT_FAILURES_TO_GIVE_UP = 2
+
+
 class MuseLink:
     """Keeps one transport to the Muse VM open so a wake word only has to admit a call."""
 
-    def __init__(self, vm_id: str) -> None:
+    def __init__(self, vm_id: str, chat_file: Path | None = None) -> None:
         self.vm_id = vm_id
+        self.chat_file = chat_file  # where the speaker's own chat with Muse is kept, apart from the main one
+        self._chat_failures = 0
+        self._main_chat_only = False  # Muse refused the speaker's chat: the main one until the next start
         self._session: LinkSession | None = None
         self._stop: asyncio.Event | None = None
         self._task: asyncio.Task | None = None
@@ -72,9 +80,47 @@ class MuseLink:
 
     def new_call(self, session: LinkSession, *, on_event, follow_up_seconds: float,
                  max_call_seconds: float) -> VoiceCall:
-        return VoiceCall(session, device_id=self.node_id, half_duplex=True,
+        return VoiceCall(session, device_id=self.node_id, thread_id=self.chat(), half_duplex=True,
                          idle_timeout=follow_up_seconds, overall_timeout=max_call_seconds,
                          speech_timeout=WAKE_SPEECH_TIMEOUT, on_event=on_event)
+
+    def chat(self) -> str | None:
+        """The speaker's chat: made once, the same for every call. None (the main chat) only if it cannot be kept."""
+        if self.chat_file is None or self._main_chat_only:
+            return None
+        try:
+            chat = self.chat_file.read_text().strip()
+            uuid.UUID(chat)
+            return chat
+        except FileNotFoundError:
+            pass
+        except ValueError:
+            log.warning("speaker chat id unreadable: a new chat")
+        except OSError as error:
+            log.warning("speaker chat id cannot be read, the main chat instead: %s", error)
+            return None
+        chat = str(uuid.uuid4())
+        try:
+            self.chat_file.parent.mkdir(parents=True, exist_ok=True)
+            part = self.chat_file.with_name(self.chat_file.name + ".part")
+            part.write_text(chat)
+            part.replace(self.chat_file)  # whole or not at all: a cut never leaves it empty
+        except OSError as error:
+            log.warning("speaker chat id cannot be kept, the main chat instead: %s", error)
+            return None
+        return chat
+
+    def chat_failed(self) -> None:
+        """A call in the speaker's chat failed before Muse took it. Twice running (deleted in the app?): a new chat
+        next start, the main one meanwhile, so the speaker never stays without Muse."""
+        self._chat_failures += 1
+        if self._chat_failures >= CHAT_FAILURES_TO_GIVE_UP and self.chat_file is not None:
+            log.warning("Muse refused the speaker's chat: the main chat until the next start")
+            self.chat_file.unlink(missing_ok=True)
+            self._main_chat_only = True
+
+    def chat_worked(self) -> None:
+        self._chat_failures = 0
 
     async def close(self) -> None:
         if self._stop is not None:
