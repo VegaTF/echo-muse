@@ -91,6 +91,18 @@ SILENT_COMMANDS = {"volume", "cancel", "skip", "music"}
 MUSIC_BUTTONS = {"pause", "resume", "next", "previous", "stop"}
 
 
+def same_action(request: dict) -> tuple | None:
+    """What a request does, to tell it from the speaker's own command: the volume's direction, the music's button."""
+    command = request.get("command")
+    if command == "volume":
+        steps = int(request.get("steps", 0))
+        return ("volume", 1 if steps > 0 else -1) if steps else None
+    if command == "music" and request.get("action") in MUSIC_BUTTONS:
+        action = request["action"]
+        return ("music", "pause" if action == "stop" else action)
+    return None
+
+
 def has_an_answer(request: dict) -> bool:
     """Done, and Muse says how in a few words: "Diez minutos.", "A las siete."."""
     command = request.get("command")
@@ -112,10 +124,15 @@ class Control:
         # Either way what Muse said before acting ("voy a intentar...") is over: the speaker's "Vale" replaces its
         # answer, or Muse's next words (the timer's length, what went wrong) are the answer.
         try:
+            action = same_action(request)
+            if action is not None and self.bridge.done_by_speaker(action):
+                return {"result": "already done: the speaker carried it out itself"}
             response = await self._handle(request)
         except Exception as error:
             self.bridge.action_failed(error)
             raise
+        if action is not None:
+            self.bridge.muse_did(action)
         if needs_no_answer(request):
             self.bridge.acted_silently()
         elif has_an_answer(request):

@@ -19,7 +19,7 @@ in the Muse Gadget SDK's venv (`/opt/musegadget/venv`); asyncio throughout; no w
 - Every behaviour a user would notice gets a **scenario** in `scenarios/run.py` (simulated Echo and Muse that follow
   hassmic and the SDK); pure logic gets a unit test in `tests/`. Write the test first, watch it fail.
 - Run: `python3 -I -c "import sys; sys.path.insert(0,'.'); import unittest; unittest.TextTestRunner().run(unittest.defaultTestLoader.discover('tests'))"`
-  and `/opt/musegadget/venv/bin/python -m scenarios.run -q [names]` (full suite: about 6 minutes, run it in the
+  and `/opt/musegadget/venv/bin/python -m scenarios.run -q [names]` (full suite: about 9 minutes, run it in the
   background).
 - Deploy on the live host with `sudo deploy/restart-when-idle.sh`: a plain restart cuts the owner's call.
 - Check on the real Echo with the wake flag and injected audio (`docs/desarrollo.md`); read both logs:

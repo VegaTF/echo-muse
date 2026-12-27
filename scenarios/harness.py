@@ -174,6 +174,7 @@ class Reply:
     then: float = 0.0  # Muse still at work this long after its actions, before it talks
     filler_seconds: float = 1.0
     starts_after: float = 0.8  # from working to its first words
+    hears_after: float = 0.0  # from the end of the request to working, when Muse is slow to take it
     act_mid_filler: bool = False  # the action runs while the filler's voice still streams, as Muse's often does
 
 
@@ -227,6 +228,7 @@ class FakeCall:
         self.on_event = on_event
         self.idle_timeout = idle_timeout
         self.turns: list[str] = []
+        self.answered = 0  # replies Muse got to the end of, in the call
         self.barged = 0
         self.ended = False
         self.cut_while_working = False
@@ -285,6 +287,7 @@ class FakeCall:
 
     async def _respond(self) -> None:
         reply = self.replies.pop(0) if self.replies else Reply("Vale.")
+        await asyncio.sleep(reply.hears_after)
         self.turns.append(reply.text)
         self.on_event(Working(True))
         await asyncio.sleep(reply.starts_after)
@@ -307,6 +310,7 @@ class FakeCall:
         await asyncio.sleep(reply.then)
         await self._speak(reply.text, reply.seconds)
         self.on_event(Working(False))
+        self.answered += 1
 
     async def _carry_out(self, actions: list) -> None:
         for action in actions:

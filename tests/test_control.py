@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from echo_muse.announcer import Announcer, failed_action_text, missed_alarm_text, reminder_text
-from echo_muse.control import Control, describe_action, when
+from echo_muse.control import Control, describe_action, same_action, when
 from echo_muse.schedule import Alarms
 
 
@@ -54,6 +54,9 @@ def bridge(directory: Path, home=None):
         fake.answered += 1
     fake.let_muse_answer = let_muse_answer
     fake.action_failed = lambda error: let_muse_answer()
+    fake.by_speaker, fake.by_muse = set(), []
+    fake.done_by_speaker = lambda command: command in fake.by_speaker
+    fake.muse_did = fake.by_muse.append
 
     async def change_volume(steps):
         pass
@@ -135,6 +138,30 @@ class SilentActionTest(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self):
         self.directory.cleanup()
+
+    async def test_what_the_speaker_did_itself_is_not_done_again(self):
+        changes = []
+        async def change_volume(steps):
+            changes.append(steps)
+        self.bridge.change_volume = change_volume
+        self.bridge.by_speaker.add(("volume", 1))
+        await self.control.handle({"command": "volume", "steps": 2})
+        self.assertEqual(changes, [])
+        self.assertEqual(self.bridge.silent_actions, 0)
+
+    async def test_what_muse_does_is_told_to_the_speaker(self):
+        self.bridge.change_volume = lambda steps: asyncio.sleep(0)
+        await self.control.handle({"command": "volume", "steps": 2})
+        self.assertEqual(self.bridge.by_muse, [("volume", 1)])
+
+    async def test_the_other_way_is_still_done(self):
+        changes = []
+        async def change_volume(steps):
+            changes.append(steps)
+        self.bridge.change_volume = change_volume
+        self.bridge.by_speaker.add(("volume", -1))
+        await self.control.handle({"command": "volume", "steps": 2})
+        self.assertEqual(changes, [2])
 
     async def test_an_action_done_now_needs_no_answer(self):
         self.bridge.announcer.alarms.add(time.time() + 600, "pasta", "timer")
@@ -260,3 +287,18 @@ class TextsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SameActionTest(unittest.TestCase):
+    def test_the_volume_counts_by_its_direction(self):
+        self.assertEqual(same_action({"command": "volume", "steps": 2}), ("volume", 1))
+        self.assertEqual(same_action({"command": "volume", "steps": -4}), ("volume", -1))
+        self.assertIsNone(same_action({"command": "volume", "steps": 0}))
+
+    def test_music_counts_by_its_button(self):
+        self.assertEqual(same_action({"command": "music", "action": "stop"}), ("music", "pause"))
+        self.assertEqual(same_action({"command": "music", "action": "resume"}), ("music", "resume"))
+        self.assertIsNone(same_action({"command": "music", "action": "play", "query": "jazz"}))
+
+    def test_other_commands_are_never_the_speakers(self):
+        self.assertIsNone(same_action({"command": "timer", "duration": "3 minutos"}))

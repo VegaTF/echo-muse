@@ -25,6 +25,8 @@
   llamada; con una tele de fondo las órdenes siguen funcionando.
 - «Sube el volumen» funciona siempre, también cuando el reconocedor duda del «el».
 - «Baja la persiana» o «sube a la terraza» van a Muse; antes cambiaban el volumen.
+- Tras una orden del altavoz («baja», «para», «gracias») Muse ya no manda su respuesta al móvil, ni se oye, ni
+  vuelve a subir el volumen si también lo ha hecho él.
 - «Para» pausa la música aunque Muse ya esté preparando su respuesta.
 - Lo que Muse anuncia antes de actuar («voy a activar el temporizador…») no se oye ni a medias.
 - README con lo que está probado y lo que no.

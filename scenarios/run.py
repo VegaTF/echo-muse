@@ -181,6 +181,8 @@ async def goodbye_closes(s: Scenario) -> None:
     closed = await s.until_closed(10)
     s.check(closed is not None and closed < 7, f"a goodbye should close quickly, closed after {closed}")
     s.check_clean_close()
+    await asyncio.sleep(3)
+    s.check(not s.muse.calls[0].cut_while_working, "Muse's \"De nada\" should end in the call, not on the phone")
 
 
 async def stop_word_cuts_reply(s: Scenario) -> None:
@@ -420,6 +422,74 @@ async def volume_by_voice(s: Scenario) -> None:
     closed = await s.until_closed(8)
     s.check(changes == [2], f"volume changes {changes}")
     s.check(closed is not None, "a volume command should end the turn")
+    await asyncio.sleep(4)
+    # Muse heard it too and starts its own "¿El qué?": hung up on, it would send that to the phone
+    s.check(not s.muse.calls[0].cut_while_working, "Muse's call should be left to finish, unheard")
+    s.check(len([seconds for seconds in s.echo.played if seconds > 0.4]) == 0,
+            f"nothing of Muse should be heard, playbacks {s.echo.played}")
+
+
+async def muse_slow_to_take_a_command_still_finishes(s: Scenario) -> None:
+    """"Baja": the speaker lowers the volume before Muse has even started on it. The Echo is free at once, and Muse's
+    call stays open long enough for its "¿El qué?" to end there, not on the phone."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Baja")
+    closed = await s.until_closed(8)
+    s.check(changes == [-2], f"volume changes {changes}")
+    s.check(closed is not None and closed < 3.5, f"the Echo should be free at once, closed after {closed} s")
+    await asyncio.sleep(6)
+    call = s.muse.calls[0]
+    s.check(call.answered == 1, "Muse should get to the end of its reply in the call")
+    s.check(not call.cut_while_working, "Muse's call should not be cut while it works")
+    s.check(len([seconds for seconds in s.echo.played if seconds > 0.4]) == 0,
+            f"nothing of Muse should be heard, playbacks {s.echo.played}")
+
+
+async def muse_answers_a_command_at_once(s: Scenario) -> None:
+    """Muse starts on "baja" right as the speaker carries it out: still nothing of it is heard, and the ring stays
+    out of it until the turn is over."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Baja")
+    closed = await s.until_closed(8)
+    s.check(changes == [-2], f"volume changes {changes}")
+    s.check(closed is not None and closed < 3.5, f"the Echo should be free at once, closed after {closed} s")
+    await asyncio.sleep(4)
+    s.check(all(seconds <= 0.3 for seconds in s.echo.played), f"only the closing sound, playbacks {s.echo.played}")
+    s.check(len(s.echo.events("detection")) == 1, "the ring should not light again after the command")
+    s.check(not s.muse.calls[0].cut_while_working, "Muse's call should not be cut while it works")
+
+
+async def muse_doing_the_command_too_is_ignored(s: Scenario) -> None:
+    """Muse hears "sube el volumen" too and turns it up with its own tool, before the speaker or after: once."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Sube el volumen")
+    await s.until_closed(8)
+    await asyncio.sleep(4)
+    s.check(changes == [2], f"volume changes {changes}")
+
+
+async def volume_by_voice_after_muse_changed_it(s: Scenario) -> None:
+    """In a conversation Muse lowered the volume for an earlier request: "baja" a while later still lowers it."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Vamos a hablar")
+    await asyncio.sleep(4)
+    await s.say("Pon la tele más baja")
+    await asyncio.sleep(5)
+    await s.say("Baja")
+    await asyncio.sleep(4)
+    s.check(changes == [-2, -2], f"volume changes {changes}")
 
 
 async def action_needs_no_answer(s: Scenario) -> None:
@@ -750,6 +820,18 @@ def music_playing(s: Scenario) -> FakeButtons:
     return buttons
 
 
+async def other_music_requests_pass_while_muse_finishes(s: Scenario) -> None:
+    """Right after "para" paused the music, Muse (or the phone) asking to play it again is done, not taken for the
+    "para" again."""
+    player = FakeEchoPlayer("playing")
+    s.bridge.echo_player = player
+    await s.wake("Para")
+    await s.until_closed(6)
+    await asyncio.sleep(0.5)
+    answer = await s.control(command="music", action="resume")
+    s.check(player.pressed == ["pause", "resume"], f"pressed {player.pressed}, answer {answer}")
+
+
 async def para_pauses_the_music(s: Scenario) -> None:
     buttons = music_playing(s)
     await s.wake("Para")
@@ -857,7 +939,8 @@ SCENARIOS = {
     "answer_to_question_back": ([Reply("¿A qué hora?"), Reply("Alarma a las siete.")], answer_to_question_back),
     "working_keeps_turn_open": ([Reply("El lunes a las ocho.", filler="Lo miro.", work_before=6)], working_keeps_turn_open),
     "conversation_mode": ([Reply("Claro, ¿de qué hablamos?"), Reply("Vaya, descansa luego.")], conversation_mode),
-    "goodbye_closes": ([Reply("Claro, ¿de qué hablamos?"), Reply("De nada.", seconds=0.6)], goodbye_closes),
+    "goodbye_closes": ([Reply("Claro, ¿de qué hablamos?"), Reply("De nada.", seconds=0.6, starts_after=0.1, then=1.5)],
+                       goodbye_closes),
     "muses_own_para_does_not_stop_it": ([Reply("Sol y veinte grados, perfecto para salir.", seconds=3.0)],
                                         muses_own_para_does_not_stop_it),
     "long_answer_while_working_is_not_delayed": ([Reply("El lunes dentista, el miércoles cena con Ana.", seconds=9.0)],
@@ -880,7 +963,27 @@ SCENARIOS = {
     "alarms_list_and_cancel": ([], alarms_list_and_cancel),
     "announcement_plays_when_idle": ([], announcement_plays_when_idle),
     "announcement_respects_quiet_hours": ([], announcement_respects_quiet_hours),
-    "volume_by_voice": ([Reply("Vale.")], volume_by_voice),
+    "volume_by_voice": ([Reply("¿El qué?", starts_after=0.1, then=1.5)], volume_by_voice),
+    "muse_slow_to_take_a_command_still_finishes": ([Reply("¿El qué?", hears_after=0.9, starts_after=0.1)],
+                                                    muse_slow_to_take_a_command_still_finishes),
+    "muse_answers_a_command_at_once": ([Reply("¿El qué?", hears_after=1.2, starts_after=0.1, seconds=1.0)],
+                                       muse_answers_a_command_at_once),
+    "muse_doing_the_command_too_is_ignored": (
+        [Reply("Ya está.", hears_after=0.3, starts_after=1.0, action={"command": "volume", "steps": 2})],
+        muse_doing_the_command_too_is_ignored),
+    "muse_doing_the_command_late_is_ignored": (
+        [Reply("Ya está.", hears_after=0.3, starts_after=5.0, action={"command": "volume", "steps": 2})],
+        muse_doing_the_command_too_is_ignored),
+    "muse_doing_the_command_first_is_enough": (
+        [Reply("Ya está.", hears_after=0.1, starts_after=0.1, action={"command": "volume", "steps": 2})],
+        muse_doing_the_command_too_is_ignored),
+    "volume_by_voice_after_muse_changed_it": (
+        [Reply("Claro, ¿de qué hablamos?"),
+         Reply("Ya está, la he bajado.", action={"command": "volume", "steps": -2}), Reply("¿El qué?")],
+        volume_by_voice_after_muse_changed_it),
+    "other_music_requests_pass_while_muse_finishes": (
+        [Reply("¿El qué?", hears_after=0.3, starts_after=0.1, then=4.0)],
+        other_music_requests_pass_while_muse_finishes),
     "action_needs_no_answer": ([Reply("Hecho, lo he bajado.", action={"command": "volume", "steps": -2})],
                                action_needs_no_answer),
     "muse_finishes_after_vale_in_its_call": ([Reply("Hecho, la he encendido.", seconds=3.0, then=3.0,
