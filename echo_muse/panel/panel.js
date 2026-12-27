@@ -212,17 +212,26 @@ function draw(s) {
   markSection();
 }
 
-// The section in view lights its link in the side bar: the last one whose top has passed a third of the screen
+// The section in view lights its link in the side bar: the last one whose top has reached the top of the screen,
+// or the last of all at the bottom of the page, where the short final sections can never reach it
 const navLinks = [...document.querySelectorAll('#nav a')];
-function markSection() {
-  const line = innerHeight / 3;
-  let currentLink = navLinks[0];
-  for (const link of navLinks) {
-    const target = document.querySelector(link.hash);
-    if (target && !target.hidden && target.getBoundingClientRect().top <= line) currentLink = link;
-  }
+const REACHED_PX = 140;
+let pinned = false;
+function setCurrent(currentLink) {
   for (const link of navLinks) link.toggleAttribute('aria-current', link === currentLink);
 }
+function markSection() {
+  if (pinned) return;
+  const shown = navLinks.filter((link) => { const target = document.querySelector(link.hash); return target && !target.hidden; });
+  const atBottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+  let currentLink = shown[0];
+  for (const link of shown) if (document.querySelector(link.hash).getBoundingClientRect().top <= REACHED_PX) currentLink = link;
+  setCurrent(atBottom && scrollY > 0 ? shown.at(-1) : currentLink);
+}
+// A click names the section outright and keeps it until the user scrolls by hand: the page may not be able to
+// bring a short last section up to the top
+for (const link of navLinks) link.addEventListener('click', () => { setCurrent(link); pinned = true; });
+for (const event of ['wheel', 'touchmove', 'keydown']) addEventListener(event, () => { pinned = false; }, { passive: true });
 addEventListener('scroll', markSection, { passive: true });
 addEventListener('resize', markSection);
 
