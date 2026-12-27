@@ -31,9 +31,13 @@ panel.
 4. En la página de ajustes del Echo (`http://<ip del Echo>:28931`): **Music & Bluetooth › Music Assistant ›
    Music Assistant without pairing**. Sin Home Assistant no hay emparejamiento seguro: con esto, cualquier Music
    Assistant de tu red puede sonar en el Echo, y en una red de casa es lo normal.
-5. Music Assistant encuentra el Echo solo. Si está en otra subred, en su proveedor **Sendspin › Manual IP addresses
-   for discovery** pon `<ip del Echo>:28928`. El resto de ajustes, en **Abrir Music Assistant** desde el panel
-   (puerto 8095).
+5. Si el Echo no aparece entre sus altavoces en unos segundos (aquí no apareció solo), en su proveedor **Sendspin ›
+   Manual IP addresses for discovery** pon `<ip del Echo>:28928`. El resto de ajustes, en **Abrir Music Assistant**
+   desde el panel (puerto 8095).
+
+Luego, por voz: «pon Pablo Alborán», «pon Solamente tú», «pon la lista relax». Muse usa `altavoz musica`, que busca
+en todos los servicios conectados y lo pone en este Echo; «para», «sigue», «siguiente» y «anterior» los hace el
+altavoz solo. Con varios Echos en Music Assistant, `MUSIC_PLAYER` dice cuál es el de cada puente.
 
 Cuando hables, el Echo baja la música (**Sound › Speaker › Music ducking**, 16 dB por defecto) y la sube al terminar.
 
@@ -41,5 +45,5 @@ La copia diaria (`deploy/backup.sh`) guarda `settings.json` de Music Assistant, 
 Para recuperarlo: `sudo docker stop music-assistant`, copia el archivo a `/var/lib/music-assistant/` y
 `sudo docker start music-assistant`.
 
-Probado en esta instalación: la cuenta y el alta de servicios desde el panel contra Music Assistant 2.11.2 (hasta la
-ventana de inicio de sesión de Spotify y Apple Music). Sin probar: que el Echo suene desde Music Assistant.
+Probado en esta instalación: la cuenta, el alta de Apple Music desde el panel y `altavoz musica` sonando en un Echo
+Dot 4 con Music Assistant 2.11.2. Sin probar: Spotify de principio a fin.

@@ -15,6 +15,10 @@
   altavoz lista                       timers and alarms pending
   altavoz cancelar <id|nombre|todo>   "todo" also silences one ringing
   altavoz volumen +2 | -3             steps of the Echo's own volume buttons
+  altavoz musica "<qué>" [--tipo artista|cancion|disco|lista|radio]
+                                      play it on the Echo from the services in Music Assistant (Apple Music,
+                                      Spotify...): "pablo alborán", "solamente tú de pablo alborán"
+  altavoz musica para|sigue|siguiente|anterior|quita
   altavoz bluetooth                   let a phone pair for 2 minutes (Muse is away meanwhile)
   altavoz casa lista                  smart home devices in the Alexa account
   altavoz casa enciende|apaga <nombre>
@@ -64,6 +68,10 @@ def request(payload: dict) -> int:
     result = answer["result"]
     print(("\n".join(result) if isinstance(result, list) else result) or "(nada pendiente)")
     return 0
+
+
+MUSIC_BUTTONS = {"para": "pause", "pausa": "pause", "sigue": "resume", "continúa": "resume", "siguiente": "next",
+                 "anterior": "previous", "quita": "stop"}
 
 
 def take(rest: list[str], flag: str) -> tuple[str, list[str]]:
@@ -122,6 +130,12 @@ def main(args: list[str]) -> int:
                             "value": " ".join(rest[-size:])})
         if action:
             return request({**when, "command": "home", "action": action, "name": " ".join(rest[1:])})
+    if command in ("musica", "música") and rest:
+        button = MUSIC_BUTTONS.get(" ".join(rest).lower())
+        if button:
+            return request({"command": "music", "action": button})
+        kind, rest = take(rest, "--tipo")
+        return request({"command": "music", "query": " ".join(rest), "kind": kind})
     if command == "bluetooth":
         return request({"command": "pair"})
     if command == "lista":

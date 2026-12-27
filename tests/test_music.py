@@ -1,11 +1,12 @@
 import asyncio
+import time
 import json
 import stat
 import tempfile
 import unittest
 from pathlib import Path
 
-from echo_muse.music import MusicAssistant, MusicError
+from echo_muse.music import EchoPlayer, MusicAssistant, MusicError, pick
 
 
 class FakeHttp:
@@ -16,11 +17,17 @@ class FakeHttp:
         self.has_user = onboarded if has_user is None else has_user
         self.slow, self.expired = set(slow), expired  # commands that time out; long-lived token revoked
         self.sent = []
+        self.queue = []  # what was asked of the players
+        self.players = [{"player_id": "echo1", "name": "Echo Dot 4 cocina", "provider": "sendspin", "available": True,
+                         "playback_state": "playing", "device_info": {"model": "Echo Dot 4 (hassmic)"}}]
+        self.search = {"artists": [], "albums": [], "tracks": [], "playlists": [], "radio": []}
 
-    async def __call__(self, method, path, body=None, token=None):
+    async def __call__(self, method, path, body=None, token=None, timeout=None):
         if not self.reachable:
             raise OSError("connection refused")
         self.sent.append((method, path, body, token))
+        if getattr(self, "hangs", False):
+            await asyncio.sleep(30)  # Music Assistant stuck: no answer at all
         if path == "/info":
             return 200, {"server_version": "2.11.2", "onboard_done": self.onboarded}
         if path == "/setup":
@@ -50,6 +57,15 @@ class FakeHttp:
                              {"domain": "spotify", "name": "Spotify", "type": "music"},
                              {"domain": "builtin", "name": "Music Assistant", "type": "music"},
                              {"domain": "sendspin", "name": "Sendspin", "type": "player"}]
+            if command == "players/all":
+                return 200, self.players
+            if command == "players/get":
+                return 200, next(p for p in self.players if p["player_id"] == body["args"]["player_id"])
+            if command == "music/search":
+                return 200, self.search
+            if command.startswith("player_queues/"):
+                self.queue.append((command, body["args"]))
+                return 200, None
             if command == "config/providers/setup":
                 return 200, {"flow_id": "f1", "step_id": "user", "type": "form", "entries": []}
             return 200, None
@@ -143,6 +159,78 @@ class MusicAssistantTest(unittest.TestCase):
         self.token_file.chmod(0o644)
         run(self.client(FakeHttp()).sign_in("ana", "secreto123", "http://h:8095"))
         self.assertEqual(stat.S_IMODE(self.token_file.stat().st_mode), 0o600)
+
+
+def item(name, uri, artist=None):
+    return {"name": name, "uri": uri, "artists": [{"name": artist}] if artist else []}
+
+
+class PickTest(unittest.TestCase):
+    """What "pon X" plays, from Music Assistant's search across the connected services."""
+
+    def setUp(self):
+        self.found = {"artists": [item("Pablo Alborán", "am://artist/1")],
+                      "albums": [item("Terral", "am://album/2", "Pablo Alborán")],
+                      "tracks": [item("Solamente Tú", "am://track/3", "Pablo Alborán")],
+                      "playlists": [item("Relax", "am://playlist/4")], "radio": []}
+
+    def test_an_artist_by_name_plays_the_artist(self):
+        self.assertEqual(pick(self.found, "pablo alborán")["uri"], "am://artist/1")
+
+    def test_anything_else_plays_the_best_song(self):
+        self.assertEqual(pick(self.found, "solamente tú de pablo alborán")["uri"], "am://track/3")
+
+    def test_the_kind_asked_for_wins(self):
+        self.assertEqual(pick(self.found, "terral", "disco")["uri"], "am://album/2")
+        self.assertEqual(pick(self.found, "relax", "lista")["uri"], "am://playlist/4")
+
+    def test_nothing_found_says_so(self):
+        with self.assertRaisesRegex(MusicError, "No encuentro"):
+            pick({"tracks": []}, "zzz")
+
+
+class EchoPlayerTest(unittest.TestCase):
+    def setUp(self):
+        self.http = FakeHttp()
+        token_file = Path(tempfile.mkdtemp()) / "t"
+        token_file.write_text("long-lived")
+        self.music = MusicAssistant("http://ma:8095", token_file, http=self.http)
+
+    def test_the_only_echo_is_this_one(self):
+        self.assertEqual(run(EchoPlayer(self.music).find()), "echo1")
+
+    def test_with_several_the_setting_names_it(self):
+        self.http.players.append({**self.http.players[0], "player_id": "echo2", "name": "Echo Dot 4 salón"})
+        with self.assertRaisesRegex(MusicError, "MUSIC_PLAYER"):
+            run(EchoPlayer(self.music).find())
+        self.assertEqual(run(EchoPlayer(self.music, "salón").find()), "echo2")
+
+    def test_plays_what_was_asked_on_the_echo(self):
+        self.http.search["tracks"] = [item("Solamente Tú", "am://track/3", "Pablo Alborán")]
+        said = run(EchoPlayer(self.music).play("solamente tú"))
+        self.assertEqual(self.http.queue, [("player_queues/play_media", {"queue_id": "echo1", "media": "am://track/3"})])
+        self.assertEqual(said, "Solamente Tú, de Pablo Alborán")
+
+    def test_its_state_and_buttons(self):
+        player = EchoPlayer(self.music)
+        self.assertEqual(run(player.state()), "playing")
+        run(player.pause())
+        run(player.next())
+        self.assertEqual([command for command, _ in self.http.queue], ["player_queues/pause", "player_queues/next"])
+        self.http.players[0]["playback_state"] = "idle"
+        self.assertEqual(run(player.state()), "none")
+
+    def test_a_stuck_music_assistant_does_not_hold_up_para(self):
+        player = EchoPlayer(self.music)
+        run(player.find())
+        self.http.hangs = True
+        started = time.monotonic()
+        self.assertEqual(run(player.state()), "none")
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_without_music_assistant_nothing_plays_here(self):
+        player = EchoPlayer(MusicAssistant("http://ma:8095", Path(tempfile.mkdtemp()) / "none", http=FakeHttp()))
+        self.assertEqual(run(player.state()), "none")
 
 
 if __name__ == "__main__":
