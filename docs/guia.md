@@ -44,6 +44,8 @@ Su guía da por hecho Home Assistant. echo-muse no lo usa: en el paso 5 el Echo 
 1. Linux actualizado, en la misma red que el Echo y siempre encendido.
 2. Reserva en el router una IP fija para el Echo (y mejor también para el servidor).
 3. Herramientas: `sudo apt install adb curl git` y [`uv`](https://docs.astral.sh/uv/).
+4. La zona horaria de tu casa, no UTC (muchos servidores vienen así): `sudo timedatectl set-timezone Europe/Madrid`.
+   Alarmas, recordatorios y horas de silencio siguen el reloj del servidor, y Muse lee el mismo.
 
 ## 4. Muse en el servidor
 

@@ -58,6 +58,16 @@ else
     echo "$CONF kept"
 fi
 
+step "Time zone"
+zone=$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo UTC)
+if [ "$zone" = "UTC" ] || [ "$zone" = "Etc/UTC" ]; then
+    # Alarms, reminders and quiet hours follow the server's clock, and Muse reads the same clock
+    echo "warning: this server is on UTC; set your own zone or alarms ring at the wrong hour:"
+    echo "  sudo timedatectl set-timezone Europe/Madrid   (timedatectl list-timezones for yours)"
+else
+    echo "$zone"
+fi
+
 step "The altavoz command"
 getent group "$CONTROL_GROUP" >/dev/null || groupadd --system "$CONTROL_GROUP"
 install -m 755 "$ROOT/bin/altavoz" /usr/local/bin/altavoz
