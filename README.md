@@ -64,6 +64,27 @@ Además:
   reinicio. Copia de seguridad diaria del estado.
 - Las activaciones falsas pueden guardarse para entrenar mejor la palabra de activación (`SAVE_FALSE_WAKES`).
 
+## Estado
+
+Todo tiene tests unitarios, y las llamadas completas se prueban además contra un Echo y un Muse simulados
+(`scenarios/`). Lo que falta es probarlo con hardware real:
+
+| Función | Estado |
+|---|---|
+| Llamada con Muse: activación, respuesta, cierre, "para", despedidas, modo charla | Probado en un Echo Dot 4 |
+| Volumen y anillo de luz que sigue la voz | Probado en un Echo Dot 4 |
+| Temporizadores y alarmas | Probado en un Echo Dot 4 |
+| Encender y apagar luces de la cuenta de Alexa | Probado (bombilla Nooie) |
+| Anillo ámbar con avisos pendientes | Probado en un Echo Dot 4 |
+| Panel web e inicio de sesión en Amazon desde él | Probado |
+| "Oye mius" junto a "Hey Muse" y reentreno desde el panel | Probado en el servidor; el modelo aún no aguanta solo |
+| Recordatorios y avisos dichos en la siguiente llamada | Tests y escenarios; falta en el Echo |
+| Domótica programada | Tests; falta con un aparato real |
+| Aire acondicionado, colores y rutinas de Alexa | Tests; falta con un aparato real |
+| Bluetooth: emparejar y controlar la música del móvil | Tests; falta en el Echo |
+| Varios Echos en un servidor | Sin probar: solo hay un Echo |
+| Música con Music Assistant | Sin probar: documentado, no instalado |
+
 ## Qué no incluye (de momento)
 
 - **Poner música por voz** ("pon música de..."): el Echo reproduce lo que mandes desde el móvil por Bluetooth, o
