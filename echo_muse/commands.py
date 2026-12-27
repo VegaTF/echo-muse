@@ -1,8 +1,10 @@
 """Recognises the speaker's own commands with a closed vocabulary (Vosk): fast and sure on single words."""
 import json
 import logging
+from collections import deque
 from pathlib import Path
 
+from .audio import rms
 from .config import PROJECT_ROOT
 from .intents import (MEDIA_PHRASES, CONVERSATION_PHRASES, GOODBYE_PHRASES, LOUDER_PHRASES, PAIRING_PHRASES, QUIETER_PHRASES,
                       SNOOZE_PHRASES, STOP_PHRASES)
@@ -14,6 +16,19 @@ MODEL_DIR = PROJECT_ROOT / "models" / "vosk-model-small-es-0.42"
 MIN_WORD_CONFIDENCE = 0.8
 # While an alarm rings a wrong word costs little (a snooze instead of a stop), and the alarm drowns words out.
 LENIENT_MIN_CONFIDENCE = 0.6
+# A closed vocabulary forces any phrase into its words: "...tres minutos para el té" came out as "párate". A command
+# said on its own starts after a pause; this much voice about as loud as it in the second before it means it ended
+# a longer request. A TV or people talking further away are quieter, and leave commands alone.
+LEAD_IN_SECONDS = 1.0
+LEAD_IN_GAP_SECONDS = 0.2  # the command's own first sound, which its word times leave out
+LEAD_IN_LIMIT_SECONDS = 0.4
+AS_LOUD_DB = 10.0
+# ...and above the room's steady sound (music, a fan), which is no request: its level is the quieter part of the
+# seconds before, as a request has pauses between its words.
+BACKGROUND_SECONDS = 5.0
+BACKGROUND_PERCENTILE = 0.2
+ABOVE_BACKGROUND = 2.0  # 6 dB
+LEVELS_KEPT_SECONDS = 30.0  # longer than any phrase, within which Vosk times its words
 # Accented spellings as the model's lexicon has them; the intents compare without accents.
 ACCENTED = {"parate": "párate", "callate": "cállate", "dejalo": "déjalo", "adios": "adiós", "mas": "más",
             "esta": "está", "conversacion": "conversación", "dieciseis": "dieciséis", "veintidos": "veintidós",
@@ -45,6 +60,23 @@ class CommandRecognizer:
         return CommandStream(recognizer, lenient)
 
 
+def ends_a_longer_phrase(result: dict, levels) -> bool:
+    """Voice about as loud as the command's own just before it: the end of a request forced into a command."""
+    words = [word for word in result.get("result", []) if word["word"] != "[unk]"]
+    if not words:
+        return False
+    start, end = words[0]["start"], words[-1]["end"]
+    own = [loudness for at, seconds, loudness in levels if at + seconds > start and at < end]
+    if not own:
+        return False
+    before = sorted(loudness for at, seconds, loudness in levels if start - BACKGROUND_SECONDS <= at < start)
+    background = before[int(len(before) * BACKGROUND_PERCENTILE)] if before else 0.0
+    voice = max(max(own) * 10 ** (-AS_LOUD_DB / 20), background * ABOVE_BACKGROUND)
+    lead_in = sum(seconds for at, seconds, loudness in levels
+                  if start - LEAD_IN_SECONDS <= at <= start - LEAD_IN_GAP_SECONDS and loudness >= voice)
+    return lead_in > LEAD_IN_LIMIT_SECONDS
+
+
 def sure_words(result: dict, lenient: bool = False, alone: bool = False) -> str:
     """Strict: nothing unless every word is sure, as a wrong "para" would cut Muse off. Lenient: the sure words
     alone, for a ringing alarm, where "pospón" comes out as an unsure word and a sure "pon". Alone: a command is a
@@ -66,10 +98,21 @@ class CommandStream:
     def __init__(self, recognizer, lenient: bool) -> None:
         self._recognizer = recognizer
         self._lenient = lenient
+        self._heard = 0.0  # seconds of audio fed: the timeline of Vosk's word times
+        self._levels: deque[tuple[float, float, float]] = deque()  # (start, seconds, loudness) of recent audio
 
     def feed(self, pcm16k: bytes, alone: bool = False) -> str | None:
         """The sure words of a phrase that just ended, "" if nothing sure, None while one goes on. alone: no other
         words may share the phrase; off while Muse talks, whose voice leaking into the microphone adds some."""
+        seconds = len(pcm16k) / 32000
+        self._levels.append((self._heard, seconds, rms(pcm16k)))
+        self._heard += seconds
+        while self._levels and self._levels[0][0] < self._heard - LEVELS_KEPT_SECONDS:
+            self._levels.popleft()
         if not self._recognizer.AcceptWaveform(pcm16k):
             return None
-        return sure_words(json.loads(self._recognizer.Result()), self._lenient, alone)
+        result = json.loads(self._recognizer.Result())
+        if alone and ends_a_longer_phrase(result, self._levels):
+            log.debug("%r ended a longer request: left to Muse", result.get("text", ""))
+            return ""
+        return sure_words(result, self._lenient, alone)

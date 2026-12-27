@@ -69,6 +69,9 @@ class FakeEcho:
         self.port = 0
         self.t0 = time.monotonic()
         self.noise_level = 60  # a TV or music: loud enough to look like voice
+        self.background = b""  # voice under everything, over and over (a TV in the room)
+        self.background_gain = 0.0
+        self._background_at = 0
 
     def now(self) -> float:
         return round(time.monotonic() - self.t0, 2)
@@ -144,10 +147,21 @@ class FakeEcho:
                 del self._speech[:CHUNK_BYTES]
             else:
                 chunk = room_noise(CHUNK_BYTES, self.noise_level)
+            if self.background:
+                chunk = self._under(chunk)
             writer.write(encode_event("audio-chunk", {"rate": 16000, "width": 2, "channels": 1}, chunk))
             await writer.drain()
             sent += 1
             await asyncio.sleep(max(0, start + sent * CHUNK_SECONDS - time.monotonic()))
+
+
+    def _under(self, chunk: bytes) -> bytes:
+        samples, under = array.array("h", chunk), array.array("h", self.background)
+        for index in range(len(samples)):
+            mixed = samples[index] + self.background_gain * under[(self._background_at + index) % len(under)]
+            samples[index] = max(-32768, min(32767, int(mixed)))
+        self._background_at = (self._background_at + len(samples)) % len(under)
+        return samples.tobytes()
 
 
 @dataclass

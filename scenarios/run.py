@@ -14,7 +14,7 @@ from echo_muse.bridge import Bridge
 from echo_muse.config import PROJECT_ROOT, Settings
 from echo_muse.false_wakes import FalseWakeLog
 
-from .harness import FakeDetector, FakeEcho, FakeMuse, Reply
+from .harness import FakeDetector, FakeEcho, FakeMuse, Reply, speech_clip
 
 FOLLOW_UP = 5.0
 CONVERSATION = 15.0
@@ -547,6 +547,16 @@ async def rejected_chat_falls_back_to_the_main_one(s: Scenario) -> None:
     s.check(s.muse.calls[-1].session_id is not None, "the third call should get through, in the main chat")
 
 
+async def tea_timer_is_not_a_stop(s: Scenario) -> None:
+    """"Pon un temporizador de tres minutos para el té": the closed vocabulary hears "párate", but a whole phrase is
+    not a command: Muse sets the timer and its answer is heard."""
+    await s.wake("Pon un temporizador de tres minutos para el té")
+    await s.until_closed(15)
+    s.check(len(s.bridge.announcer.alarms.pending()) == 1, "the timer should be set")
+    s.check(any(seconds > 0.8 for seconds in s.echo.played),
+            f"Muse's answer should be heard, playbacks {s.echo.played}")
+
+
 async def failed_action_is_explained(s: Scenario) -> None:
     """The light does not answer: the preamble is left out and Muse's explanation is heard."""
     async def unreachable(steps):
@@ -610,6 +620,20 @@ async def commands_heard_in_a_noisy_room(s: Scenario) -> None:
         changes.append(steps)
     s.bridge.change_volume = record
     s.echo.noise_level = 900  # a fan or the street: above the voice threshold all the time
+    await s.wake("Sube el volumen")
+    await s.until_closed(8)
+    s.check(changes == [2], f"volume changes {changes}")
+
+
+async def commands_heard_over_a_tv(s: Scenario) -> None:
+    """Someone talking on the TV all along, quieter than the user: "sube el volumen" is still the speaker's."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    s.echo.background = speech_clip("Y ahora el tiempo para mañana: lluvias en el norte, cielos despejados en el resto "
+                                    "de la península y temperaturas en ascenso")
+    s.echo.background_gain = 0.05
     await s.wake("Sube el volumen")
     await s.until_closed(8)
     s.check(changes == [2], f"volume changes {changes}")
@@ -868,6 +892,8 @@ SCENARIOS = {
                                                Reply("Son las cinco y diez.", seconds=2.0)],
                                               late_action_leaves_the_next_call_alone),
     "rejected_chat_falls_back_to_the_main_one": ([Reply("Las cinco.")], rejected_chat_falls_back_to_the_main_one),
+    "tea_timer_is_not_a_stop": ([Reply("Tres minutos.", seconds=1.2, action={"command": "timer", "duration": "3m"})],
+                                tea_timer_is_not_a_stop),
     "failed_action_is_explained": ([Reply("La lámpara no responde.", filler="Intento encenderla.",
                                           action={"command": "volume", "steps": -2})], failed_action_is_explained),
     "timer_is_confirmed_without_preamble": ([Reply("Diez minutos.", seconds=1.0, filler="Voy a intentar ponerlo.",
@@ -884,6 +910,7 @@ SCENARIOS = {
                                               Reply("Sol todo el día.")],
                                              action_in_conversation_keeps_talking),
     "commands_heard_in_a_noisy_room": ([Reply("Vale.")], commands_heard_in_a_noisy_room),
+    "commands_heard_over_a_tv": ([Reply("Vale.")], commands_heard_over_a_tv),
     "wake_word_mid_sentence_is_ignored": ([Reply("Las cinco.")], wake_word_mid_sentence_is_ignored),
     "wake_word_said_twice_over_a_tv": ([Reply("Dime.")], wake_word_said_twice_over_a_tv),
     "false_wake_is_kept_for_training": ([Reply("Las cinco.")], false_wake_is_kept_for_training),

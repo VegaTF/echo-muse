@@ -1,6 +1,9 @@
 import unittest
 
-from echo_muse.commands import RING_VOCABULARY, TURN_VOCABULARY, sure_words
+import array
+import json
+
+from echo_muse.commands import RING_VOCABULARY, TURN_VOCABULARY, CommandStream, sure_words
 
 
 def result(*words):
@@ -20,6 +23,63 @@ class SureWordsTest(unittest.TestCase):
     def test_said_alone_a_command_has_no_other_words_around_it(self):
         self.assertEqual(sure_words(result(("[unk]", 1.0), ("para", 1.0), ("[unk]", 1.0)), alone=True), "")
         self.assertEqual(sure_words(result(("para", 0.97)), alone=True), "para")
+
+
+class FakeRecognizer:
+    """Ends one phrase, with the words and times it is told, once fed up to its end."""
+
+    def __init__(self, words: list[tuple[str, float, float]], ends_at: float):
+        self.words, self.ends_at, self.fed = words, ends_at, 0.0
+
+    def AcceptWaveform(self, pcm):
+        self.fed += len(pcm) / 32000
+        return abs(self.fed - self.ends_at) < 0.01
+
+    def Result(self):
+        return json.dumps({"result": [{"word": word, "conf": 1.0, "start": start, "end": end}
+                                      for word, start, end in self.words]})
+
+
+def tone(level: int, seconds: float) -> bytes:
+    return array.array("h", [level, -level] * int(seconds * 8000)).tobytes()
+
+
+class LongerPhraseTest(unittest.TestCase):
+    """A closed vocabulary forces any phrase into its words: "...tres minutos para el té" came out as "párate"."""
+
+    def heard(self, audio: list[tuple[int, float]], words, alone: bool = True) -> str | None:
+        stream = CommandStream(FakeRecognizer(words, sum(seconds for _, seconds in audio)), lenient=False)
+        said = None
+        for level, seconds in audio:
+            for _ in range(round(seconds / 0.02)):
+                result = stream.feed(tone(level, 0.02), alone=alone)
+                said = said if result is None else result
+        return said
+
+    def test_the_end_of_a_longer_request_is_left_to_muse(self):
+        # "tres minutos para el té": as loud right before "párate" as "párate" itself
+        self.assertEqual(self.heard([(80, 1.0), (5000, 1.4), (5000, 0.6), (80, 0.6)], [("párate", 2.4, 3.0)]), "")
+
+    def test_a_command_after_a_pause_counts(self):
+        self.assertEqual(self.heard([(80, 1.0), (5000, 0.6), (80, 0.6)], [("párate", 1.0, 1.6)]), "párate")
+
+    def test_a_quieter_voice_behind_it_does_not_stop_it(self):
+        # a TV a room away, talking all along: words and the pauses between them
+        tv = [(1500, 0.2), (80, 0.1)] * 10
+        self.assertEqual(self.heard(tv + [(5000, 0.6), (80, 0.6)], [("para", 3.0, 3.6)]), "para")
+
+    def test_steady_loud_music_under_it_does_not_stop_it(self):
+        # the Echo's own music, as loud as the voice all along
+        self.assertEqual(self.heard([(6000, 4.0), (7000, 0.6), (6000, 0.6)], [("para", 4.0, 4.6)]), "para")
+
+    def test_its_own_first_sound_is_not_taken_for_a_lead_in(self):
+        # a short sound (a cough) and the word's own onset, which Vosk times a little late, are no request
+        audio = [(80, 0.6), (5000, 0.3), (80, 0.1), (5000, 0.15), (5000, 0.6), (80, 0.6)]
+        self.assertEqual(self.heard(audio, [("párate", 1.15, 1.75)]), "párate")
+
+    def test_over_muses_voice_it_is_not_judged_so(self):
+        self.assertEqual(self.heard([(5000, 1.0), (5000, 0.6), (80, 0.6)], [("para", 1.0, 1.6)], alone=False),
+                         "para")
 
 
 class VocabularyTest(unittest.TestCase):
