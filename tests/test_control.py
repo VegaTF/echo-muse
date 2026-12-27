@@ -53,6 +53,7 @@ def bridge(directory: Path, home=None):
     def let_muse_answer():
         fake.answered += 1
     fake.let_muse_answer = let_muse_answer
+    fake.action_failed = lambda error: let_muse_answer()
 
     async def change_volume(steps):
         pass

@@ -453,17 +453,64 @@ async def action_preamble_is_not_heard(s: Scenario) -> None:
 
 
 async def two_actions_in_one_request(s: Scenario) -> None:
-    """"Baja el volumen y pon un temporizador": "Vale" for the first, then the timer's own short answer."""
+    """"Baja el volumen y pon un temporizador": "Vale" and the call closes at once; Muse still sets the timer."""
     changes = []
     async def record(steps):
         changes.append(steps)
     s.bridge.change_volume = record
     await s.wake("Baja el volumen y pon un temporizador de diez minutos")
-    closed = await s.until_closed(15)
+    closed = await s.until_closed(4)
+    await asyncio.sleep(1)
+    s.check(closed is not None, "the call should close right after \"Vale\", not wait for Muse to finish")
     s.check(changes == [-2] and len(s.bridge.announcer.alarms.pending()) == 1, "both should be done")
-    s.check(len([seconds for seconds in s.echo.played if seconds > 1.5]) == 1,
-            f"only the timer's answer should be heard after the speaker's \"Vale\", playbacks {s.echo.played}")
-    s.check(closed is not None, "the call should close once Muse is done")
+    s.check(not [seconds for seconds in s.echo.played if seconds > 1.5],
+            f"only the speaker's \"Vale\" should be heard, playbacks {s.echo.played}")
+
+
+async def second_action_failing_unheard_is_still_told(s: Scenario) -> None:
+    """Muse's next action fails once the call is closing after "Vale": the speaker tells it, not lost."""
+    changes = []
+    async def second_fails(steps):
+        changes.append(steps)
+        if len(changes) == 2:
+            raise ValueError("el estante no responde")
+    s.bridge.change_volume = second_fails
+    await s.wake("Baja el volumen y apaga la luz del estante")
+    await s.until_closed(4)
+    await asyncio.sleep(1)
+    told = [seconds for seconds in s.echo.played if seconds > 1.5]
+    pending = [notice for notice in s.bridge.notices if "el estante no responde" in notice]
+    s.check(len(told) + len(pending) == 1,
+            f"the failure should be said after \"Vale\" or wait as a notice, playbacks {s.echo.played}, "
+            f"notices {s.bridge.notices}")
+
+
+async def late_action_leaves_the_next_call_alone(s: Scenario) -> None:
+    """A slow action of the call before lands while the next one starts: it neither mutes nor closes it."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Baja el volumen y luego un poco más")
+    await s.until_closed(4)
+    await s.wake("¿Qué hora es ahora mismo aquí en Madrid, por favor?")
+    await s.until_closed(15)
+    s.check(changes == [-2, -1], f"both should be done, volume changes {changes}")
+    s.check(any(seconds > 1.5 for seconds in s.echo.played),
+            f"the second call's answer should be heard, playbacks {s.echo.played}")
+    s.check(len(s.echo.events("error")) == 2, "each call should end once, on its own")
+
+
+async def rejected_chat_falls_back_to_the_main_one(s: Scenario) -> None:
+    """Muse refuses the speaker's own chat: after two failed calls the speaker goes back to the main chat."""
+    s.muse.rejects_chat = True
+    for _ in range(2):
+        await s.wake("¿Qué hora es?")
+        await s.until_closed(10)
+    await s.wake("¿Qué hora es?")
+    await s.until_closed(10)
+    s.check(s.muse.main_chat_only, "two refusals should leave the speaker's chat")
+    s.check(s.muse.calls[-1].session_id is not None, "the third call should get through, in the main chat")
 
 
 async def failed_action_is_explained(s: Scenario) -> None:
@@ -731,9 +778,19 @@ SCENARIOS = {
                                action_needs_no_answer),
     "action_preamble_is_not_heard": ([Reply("Hecho.", filler="Intento encenderla.",
                                             action={"command": "volume", "steps": -2})], action_preamble_is_not_heard),
-    "two_actions_in_one_request": ([Reply("Diez minutos.", seconds=2.0, action=[
+    "two_actions_in_one_request": ([Reply("Diez minutos.", seconds=6.0, action=[
                                        {"command": "volume", "steps": -2}, {"command": "timer", "duration": "10m"}])],
                                    two_actions_in_one_request),
+    "second_action_failing_unheard_is_still_told": ([Reply("Hecho.", seconds=6.0, action=[
+                                                        {"command": "volume", "steps": -2},
+                                                        {"command": "volume", "steps": -2}])],
+                                                    second_action_failing_unheard_is_still_told),
+    "late_action_leaves_the_next_call_alone": ([Reply("Hecho.", seconds=1.0, action=[
+                                                   {"command": "volume", "steps": -2},
+                                                   {"wait": 2.5, "command": "volume", "steps": -1}]),
+                                               Reply("Son las cinco y diez.", seconds=2.0)],
+                                              late_action_leaves_the_next_call_alone),
+    "rejected_chat_falls_back_to_the_main_one": ([Reply("Las cinco.")], rejected_chat_falls_back_to_the_main_one),
     "failed_action_is_explained": ([Reply("La lámpara no responde.", filler="Intento encenderla.",
                                           action={"command": "volume", "steps": -2})], failed_action_is_explained),
     "timer_is_confirmed_without_preamble": ([Reply("Diez minutos.", seconds=1.0, filler="Voy a intentar ponerlo.",

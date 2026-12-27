@@ -62,6 +62,8 @@ DONE_PHRASE = "Vale."  # what the speaker itself says after an action, as Alexa 
 ECHO_TAIL_SECONDS = 1.5
 # A command said while asking waits this long: if the user goes on, it was the start of a request for Muse.
 COMMAND_SETTLE_SECONDS = 0.7
+# A failure this soon after a call ended was most likely that call's: told at the next one.
+LATE_ACTION_SECONDS = 60.0
 # Its words arrive just ahead of its voice: only those of the last moments can be coming back. Longer, and the user's
 # own "para" would be dropped whenever Muse had said "para" earlier in a long answer.
 MUSE_WORDS_SECONDS = 3.0
@@ -111,7 +113,6 @@ class Turn:
         self.playing, self.played_at = False, 0.0
         self.acknowledged: asyncio.Task | None = None  # the speaker's own "Vale." after an action, once a turn
         self.unmute_next = False  # muted after a silent action, Muse has a result to tell in its next reply
-        self.close_after_work = False  # an action was done silently: the call ends with Muse's work
         self.answering = False  # an action has reported: Muse's words until it is done working are its answer
         self.deciding = ""  # the first words of a reply held until they tell whether it only announces
         self.drain_pending = False  # a reply ended while held: it counts as played once it is let go and heard
@@ -234,6 +235,7 @@ class Bridge:
         self.notices_file = settings.state_dir / "notices.json"
         self.ring = NoticeRing(EchoWeb(settings.echo_host, settings.state_dir / "echo-web.key"))
         self.notices: list[str] = self._load_notices()
+        self.call_ended_at = float("-inf")  # when the last call over the speaker ended
         self._note_time_off()
         self.pairing: asyncio.Task | None = None
         self.music = Music(EchoShell(settings.echo_adb))  # a phone's, over Bluetooth
@@ -450,11 +452,11 @@ class Bridge:
 
     def acted_silently(self) -> None:
         """Muse did something plain to see or hear (a light, the volume): as with Alexa, the speaker says "Vale" and
-        nothing else. Muse's voice is dropped, not cut, so it finishes the rest of the request ("todas las luces");
-        outside a conversation the call closes once Muse is done."""
-        turn = self.turn
-        if turn is None or not turn.active or turn.call is None:
-            return  # asked from the phone, not over the speaker: nothing to keep quiet
+        nothing else. Outside a conversation the call closes right after it, as Alexa's does: whatever else Muse was
+        asked it still does, unheard ("baja el volumen y pon un temporizador" sets the timer)."""
+        turn = self._call_acting()
+        if turn is None:
+            return  # asked from the phone, or a slow action of a call already over: nothing to keep quiet
         log.info("silent action: Muse's answer is left out")
         turn.output.drop_held()
         if turn.drain_pending:
@@ -465,10 +467,8 @@ class Bridge:
         if turn.acknowledged is None:
             turn.acknowledged = asyncio.get_running_loop().create_task(self._say_done(turn))
         if not turn.state.conversation:
-            turn.close_after_work = True
-            if not turn.state.working:
-                turn.state.close()
-                self._advance(turn)
+            turn.state.close()
+            self._advance(turn)
 
     def _release_held(self, turn: Turn) -> None:
         turn.deciding = ""
@@ -482,8 +482,8 @@ class Bridge:
 
     def let_muse_answer(self) -> None:
         """An action is done or failed and Muse has to say so: what it said before is left out, what follows heard."""
-        turn = self.turn
-        if turn is None or not turn.active or turn.call is None:
+        turn = self._call_acting()
+        if turn is None:
             return
         turn.unmute_next = turn.output.muted  # after a silent action too ("apaga la luz y pon un temporizador"):
         # heard again from its next reply, not from the middle of the one muted
@@ -491,6 +491,26 @@ class Bridge:
             turn.output.drop_held()
             self._release_held(turn)
         turn.answering = True  # its next words are the answer: live, not held
+
+    def action_failed(self, error: Exception) -> None:
+        """Muse tells what went wrong if its call can still be heard; if it already closed (after a "Vale"), the
+        speaker tells it at the next call instead of losing it."""
+        turn = self._call_acting()
+        if turn is not None and not turn.state.closing:
+            self.let_muse_answer()
+        elif time.monotonic() - self.call_ended_at < LATE_ACTION_SECONDS or self.turn_active():
+            # Only the speaker's own reasons are said (ValueError, in Spanish); anything else is too technical.
+            reason = str(error).rstrip(".") if isinstance(error, ValueError) else ""
+            self.add_notice(f"No se pudo hacer lo último que pediste: {reason}." if reason
+                            else "No se pudo hacer lo último que pediste.")
+
+    def _call_acting(self) -> Turn | None:
+        """The call an action came from: one where Muse is at work. A slow action of a call already over must not
+        mute or close the next one."""
+        turn = self.turn
+        if turn is None or not turn.active or turn.call is None or not turn.state.working:
+            return None
+        return turn
 
     async def _say_done(self, turn: Turn) -> bool:
         try:
@@ -820,8 +840,6 @@ class Bridge:
             else:
                 turn.answering = False
                 self._release_held(turn)  # what it said last is the answer
-                if turn.close_after_work:
-                    turn.state.close()
                 self._advance(turn)
         elif isinstance(event, ResponseDone):
             if turn.output.holding and not turn.state.working:
@@ -870,9 +888,14 @@ class Bridge:
             raise
         except Exception as error:
             log.exception("voice call failed: %s", type(error).__name__)
+            if turn.call is not None and turn.call.thread_id and turn.call.session_id is None:
+                self.muse.chat_failed()  # refused before Muse took it: maybe the speaker's chat
             self.health.muse_failed()
             await self.muse.close()
         finally:
+            self.call_ended_at = time.monotonic()
+            if turn.call is not None and turn.call.session_id is not None:
+                self.muse.chat_worked()
             turn.output.end()
             if reason != "echo_lost" and not turn.writer.is_closing():
                 await self._end_on_the_echo(turn, reason)

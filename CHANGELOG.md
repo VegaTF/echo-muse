@@ -18,6 +18,7 @@
 - La voz del altavoz es la de Muse, también en recordatorios y temporizadores; los recordatorios se dicen una vez.
 - La propia voz de Muse ya no corta ni cierra la llamada («…para ti», «no tienes nada»), ni Muse se responde a sí
   misma; «más» o «todo» sueltos tampoco la cierran.
+- Tras el «Vale» de una acción, la llamada se cierra al momento, sin esperar a que Muse termine.
 - Lo que hablas con el altavoz va a un chat propio de Muse, aparte del principal.
 - README con lo que está probado y lo que no.
 

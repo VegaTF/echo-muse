@@ -167,12 +167,26 @@ class FakeMuse:
     deaf: bool = False  # hears voice in the noise but never takes a request, as a server VAD can
     calls: list["FakeCall"] = field(default_factory=list)
     act: object = None  # runs a Reply's action, as Muse's tool would (set by the scenario)
+    rejects_chat: bool = False  # Muse turns the speaker's own chat down (deleted in the app?)
+    chat_failures: int = 0
+    main_chat_only: bool = False
 
     async def ensure(self):
         return object()
 
+    def chat(self) -> str | None:
+        return None if self.main_chat_only else "speaker-chat"
+
+    def chat_failed(self) -> None:
+        self.chat_failures += 1
+        self.main_chat_only = self.chat_failures >= 2
+
+    def chat_worked(self) -> None:
+        self.chat_failures = 0
+
     def new_call(self, session, *, on_event, follow_up_seconds, max_call_seconds):
-        call = FakeCall(self.replies, on_event, idle_timeout=follow_up_seconds, deaf=self.deaf, act=self.act)
+        call = FakeCall(self.replies, on_event, idle_timeout=follow_up_seconds, deaf=self.deaf, act=self.act,
+                        rejected=self.rejects_chat and self.chat() is not None, thread_id=self.chat())
         self.calls.append(call)
         return call
 
@@ -185,8 +199,12 @@ class FakeCall:
     END_SILENCE = 0.6
     SPEECH_TIMEOUT = 5.0
 
-    def __init__(self, replies, on_event, idle_timeout, deaf=False, act=None) -> None:
+    def __init__(self, replies, on_event, idle_timeout, deaf=False, act=None, rejected=False,
+                 thread_id=None) -> None:
         self.deaf, self.act = deaf, act
+        self.rejected, self.thread_id = rejected, thread_id
+        self.session_id: str | None = None  # set once Muse admits the call, as the SDK's
+        self._acting = set()  # actions under way, kept until done
         self.replies = replies
         self.on_event = on_event
         self.idle_timeout = idle_timeout
@@ -202,6 +220,9 @@ class FakeCall:
 
     async def run(self, source, output, *, realtime_input=False) -> str:
         self._responding: asyncio.Task | None = None
+        if self.rejected:
+            raise ConnectionError("voice session failed")  # what the SDK raises when Muse refuses before admitting it
+        self.session_id = "session"
         try:
             return await self._run(source, output)
         finally:
@@ -249,12 +270,22 @@ class FakeCall:
         if reply.filler:
             await self._speak(reply.filler, 1.0)
         await asyncio.sleep(reply.work_before)
-        for action in ([reply.action] if isinstance(reply.action, dict) else reply.action or []):
-            if self.act:
-                await self.act(**action)
-                await asyncio.sleep(0.3)
+        actions = [reply.action] if isinstance(reply.action, dict) else reply.action or []
+        if self.act and actions:
+            # Muse's tools run on its side, not in the call: hanging up does not stop what it was asked.
+            acting = asyncio.create_task(self._carry_out(actions))
+            self._acting.add(acting)
+            acting.add_done_callback(self._acting.discard)
+            await asyncio.shield(acting)
         await self._speak(reply.text, reply.seconds)
         self.on_event(Working(False))
+
+    async def _carry_out(self, actions: list) -> None:
+        for action in actions:
+            action = dict(action)
+            await asyncio.sleep(action.pop("wait", 0))  # a slow tool: done well after the ones before it
+            await self.act(**action)
+            await asyncio.sleep(0.3)
 
     async def _speak(self, text: str, seconds: float) -> None:
         self._cut.clear()

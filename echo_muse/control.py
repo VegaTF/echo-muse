@@ -79,7 +79,7 @@ def when(text: str, repeat: str = "") -> tuple[float, str, str]:
     text, repeat = text.strip(), repeat.strip()
     if ":" not in text:
         if repeat:
-            raise ValueError("only a clock time repeats (--a 07:30 --repetir laborables)")
+            raise ValueError("solo se repite a una hora fija (--a 07:30 --repetir laborables)")
         return time.time() + parse_duration(text), "", ""
     days = parse_days(repeat) if repeat else ""
     moment = next_on_days(text, days, datetime.now()) if days else parse_clock(text, datetime.now())
@@ -113,8 +113,8 @@ class Control:
         # answer, or Muse's next words (the timer's length, what went wrong) are the answer.
         try:
             response = await self._handle(request)
-        except Exception:
-            self.bridge.let_muse_answer()
+        except Exception as error:
+            self.bridge.action_failed(error)
             raise
         if needs_no_answer(request):
             self.bridge.acted_silently()
@@ -128,12 +128,12 @@ class Control:
         if command == "say":
             text = str(request.get("text", "")).strip()[:MAX_TEXT]
             if not text:
-                raise ValueError("nothing to say")
+                raise ValueError("no hay nada que decir")
             return {"result": await announcer.say(text, bool(request.get("urgent")))}
         if command == "notice":
             text = str(request.get("text", "")).strip()[:MAX_TEXT]
             if not text:
-                raise ValueError("nothing to keep")
+                raise ValueError("no hay nada que guardar")
             self.bridge.add_notice(text)
             return {"result": "kept: the ring shows it and it is said at the next call"}
         if command == "ring":
@@ -158,7 +158,7 @@ class Control:
         if command == "reminder":
             text = str(request.get("text", "")).strip()[:MAX_TEXT]
             if not text:
-                raise ValueError("a reminder needs its text")
+                raise ValueError("el recordatorio necesita su texto")
             due, clock, days = when(str(request.get("when", "")), str(request.get("repeat", "")))
             alarm = announcer.alarms.add(due, text, "reminder", clock, days)
             announcer.prepare(alarm)
@@ -171,7 +171,7 @@ class Control:
         if command == "snooze":
             minutes = int(request.get("minutes", 9))
             if not 1 <= minutes <= 120:
-                raise ValueError("snooze between 1 and 120 minutes")
+                raise ValueError("se pospone entre 1 y 120 minutos")
             again = announcer.snooze(minutes)
             return {"result": f"snoozed {minutes} min as {again.id}" if again else "nothing rang lately"}
         if command == "cancel":
@@ -192,7 +192,7 @@ class Control:
         if command == "home" and request.get("when"):
             action = {key: request[key] for key in ("action", "name", "value") if key in request}
             if action.get("action") not in SCHEDULABLE or not action.get("name"):
-                raise ValueError("a scheduled one: enciende, apaga, brillo, temperatura, modo, color, rutina or hacer")
+                raise ValueError("se programan: enciende, apaga, brillo, temperatura, modo, color, rutina o hacer")
             due, clock, days = when(str(request["when"]), str(request.get("repeat", "")))
             try:
                 await self.bridge.home.check(action["name"], routine=action["action"] == "routine")
