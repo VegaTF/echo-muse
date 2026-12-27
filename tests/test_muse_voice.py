@@ -4,8 +4,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from echo_muse import muse_voice
-from echo_muse.muse_voice import MuseVoice, same_words
+try:
+    from echo_muse import muse_voice
+    from echo_muse.muse_voice import MuseVoice, same_words
+except ImportError as error:  # the Muse Gadget SDK is not public: not there in CI
+    raise unittest.SkipTest(f"needs the Muse Gadget SDK ({error})")
 
 
 class SameWordsTest(unittest.TestCase):

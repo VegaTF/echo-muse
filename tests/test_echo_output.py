@@ -2,6 +2,12 @@ import unittest
 
 from echo_muse.echo_output import EchoOutput
 
+try:
+    import musegadget  # noqa: F401  what the bridge's Turn is built on
+    HAS_SDK = True
+except ImportError:  # not public: not there in CI
+    HAS_SDK = False
+
 
 class FakeWriter:
     def __init__(self):
@@ -49,6 +55,7 @@ class HoldTest(unittest.TestCase):
         self.assertTrue(any(b"audio-chunk" in sent for sent in self.writer.sent))
 
 
+@unittest.skipUnless(HAS_SDK, "needs the Muse Gadget SDK")
 class MicWhileMuseSpeaksTest(unittest.TestCase):
     """Muse is half duplex and its SDK keeps the microphone from it while its voice plays, but knows nothing of the
     voice the speaker lets go later: the speaker keeps the microphone from Muse itself while that plays."""
@@ -97,6 +104,7 @@ class FlushTest(unittest.TestCase):
         self.assertFalse(output.release())
 
 
+@unittest.skipUnless(HAS_SDK, "needs the Muse Gadget SDK")
 class EchoOfMuseTest(unittest.TestCase):
     """A command made of Muse's own words just spoken is its voice back through the microphone, not the user."""
 
