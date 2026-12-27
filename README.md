@@ -11,6 +11,8 @@ casa.
 
 [![tests](https://github.com/VegaTF/echo-muse/actions/workflows/tests.yml/badge.svg)](https://github.com/VegaTF/echo-muse/actions/workflows/tests.yml)
 
+<a href="https://buymeacoffee.com/jorgevega.dev"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Invítame a un café en Buy Me a Coffee" height="44"></a>
+
 ## Pensado para
 
 Quien ya usa Muse en el móvil y lo quiere también en casa, sin pantalla ni manos, con la rapidez de Alexa. Funciona
@@ -216,11 +218,6 @@ Se puede ejecutar las veces que haga falta y no pisa tu configuración.
 - [Cómo funciona por dentro](docs/arquitectura.md)
 - [La orden `altavoz`](docs/altavoz.md), la que usa Muse y que también puedes usar tú
 - [Contribuir](docs/desarrollo.md)
-
-## Apoyar el proyecto
-
-echo-muse es gratis y lo seguirá siendo. Si te ha servido y quieres invitarme a un café, puedes hacerlo en
-[Buy Me a Coffee](https://buymeacoffee.com/jorgevega.dev).
 
 ## Licencia
 
