@@ -60,13 +60,13 @@
     </nav>
     <div class="side-foot">
       <span class="version" id="version"></span>
-      <button type="button" class="btn quiet" data-action="restart">Reiniciar el puente</button>
       <button type="button" class="btn quiet" id="signout">Salir</button>
     </div>
   </aside>
 
   <main class="content">
-    <header class="hero" id="estado">
+    <div class="page" id="estado">
+    <header class="hero">
       <svg class="ring big" viewBox="0 0 100 100" aria-hidden="true" data-ring><use href="#ring"/></svg>
       <div>
         <h1 id="headline">echo-muse</h1>
@@ -75,22 +75,24 @@
       </div>
     </header>
     <div class="fixes" id="fixes"></div>
-
-    <div class="rail">
       <section id="avisos" class="notice" aria-labelledby="h-notices" hidden>
         <h2 id="h-notices">Avisos pendientes</h2>
         <p class="lead">Te los dice la próxima vez que llames al altavoz. Mientras, el anillo respira en ámbar.</p>
         <ul class="items" id="notices"></ul>
         <div class="actions"><button type="button" class="btn" data-action="clear_notices">Darlos por oídos</button></div>
       </section>
+      <div class="actions page-foot">
+        <button type="button" class="btn quiet" data-action="restart">Reiniciar el puente</button>
+      </div>
+    </div>
 
-      <section id="agenda" aria-labelledby="h-agenda">
+      <section class="page" id="agenda" hidden aria-labelledby="h-agenda">
         <h2 id="h-agenda">Agenda</h2>
         <p class="lead">Se pide por voz: «recuérdame a las cinco sacar la basura», «apaga el aire en una hora».</p>
         <ul class="items" id="alarms"></ul>
       </section>
 
-      <section id="casa" aria-labelledby="h-home">
+      <section class="page" id="casa" hidden aria-labelledby="h-home">
         <h2 id="h-home">Casa</h2>
         <p class="lead">Los aparatos y rutinas de tu app de Alexa: toca uno para manejarlo. Lo que añadas allí aparece aquí solo.</p>
         <div class="homes" id="devices"></div>
@@ -99,7 +101,7 @@
         <div class="actions"><button type="button" class="btn quiet" id="load-devices">Actualizar la lista</button></div>
       </section>
 
-      <section id="voz" aria-labelledby="h-wake">
+      <section class="page" id="voz" hidden aria-labelledby="h-wake">
         <h2 id="h-wake">Palabra de activación</h2>
         <p class="lead" id="clips"></p>
         <form id="wake-form">
@@ -126,7 +128,7 @@
         </form>
       </section>
 
-      <section id="ajustes" aria-labelledby="h-settings">
+      <section class="page" id="ajustes" hidden aria-labelledby="h-settings">
         <h2 id="h-settings">Ajustes</h2>
         <form id="settings-form">
           <div class="field">
@@ -153,7 +155,7 @@
         </form>
       </section>
 
-      <section id="musica" aria-labelledby="h-music">
+      <section class="page" id="musica" hidden aria-labelledby="h-music">
         <h2 id="h-music">Música</h2>
         <p class="lead" id="music-lead">Spotify, Apple Music, Deezer y más, con Music Assistant en este servidor.</p>
         <ul class="items" id="music-services"></ul>
@@ -172,11 +174,10 @@
         </div>
       </section>
 
-      <section id="fallos" aria-labelledby="h-log">
+      <section class="page" id="fallos" hidden aria-labelledby="h-log">
         <h2 id="h-log">Lo último que falló</h2>
         <ul class="log" id="warnings"></ul>
       </section>
-    </div>
   </main>
 </div>
 

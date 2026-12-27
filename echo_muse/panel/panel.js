@@ -211,31 +211,37 @@ function draw(s) {
   drawWake(s, editing($('wake-form')));
   drawSettings(s, editing($('settings-form')));
   drawWarnings(s);
-  markSection();
 }
 
-// The section in view lights its link in the side bar: the last one whose top has reached the top of the screen,
-// or the last of all at the bottom of the page, where the short final sections can never reach it
+// One page at a time: the address names it (#musica), so the back button and a saved link work as on any site
 const navLinks = [...document.querySelectorAll('#nav a')];
-const REACHED_PX = 140;
-let pinned = false;
-function setCurrent(currentLink) {
+const PAGES = navLinks.map((link) => link.hash.slice(1));
+const HOME_PAGE = 'estado';
+function showPage() {
+  const wanted = location.hash.slice(1);
+  const name = PAGES.includes(wanted) ? wanted : HOME_PAGE;
+  for (const page of document.querySelectorAll('.page')) page.hidden = page.id !== name;
+  const currentLink = navLinks.find((link) => link.hash === `#${name}`);
   for (const link of navLinks) link.toggleAttribute('aria-current', link === currentLink);
+  currentLink.scrollIntoView({ block: 'nearest', inline: 'nearest' });  // the phone's nav scrolls sideways
+  scrollTo(0, 0);
+  const heading = $(name).querySelector('h1, h2');
+  if (wanted) heading.focus({ preventScroll: true });
+  if ($('panel').hidden) return;
+  if (name === 'musica') loadMusic();
+  if (name === 'casa' && current?.amazon) loadDevices();
 }
-function markSection() {
-  if (pinned) return;
-  const shown = navLinks.filter((link) => { const target = document.querySelector(link.hash); return target && !target.hidden; });
-  const atBottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-  let currentLink = shown[0];
-  for (const link of shown) if (document.querySelector(link.hash).getBoundingClientRect().top <= REACHED_PX) currentLink = link;
-  setCurrent(atBottom && scrollY > 0 ? shown.at(-1) : currentLink);
+for (const heading of document.querySelectorAll('.page h1, .page > h2')) heading.tabIndex = -1;
+addEventListener('hashchange', showPage);
+// The tab of the page already open: no hashchange, but back to its top all the same
+for (const link of navLinks) {
+  link.addEventListener('click', (event) => {
+    if (link.hash !== location.hash) return;
+    event.preventDefault();  // the browser's own jump to the fragment would take the focus back
+    showPage();
+  });
 }
-// A click names the section outright and keeps it until the user scrolls by hand: the page may not be able to
-// bring a short last section up to the top
-for (const link of navLinks) link.addEventListener('click', () => { setCurrent(link); pinned = true; });
-for (const event of ['wheel', 'touchmove', 'keydown']) addEventListener(event, () => { pinned = false; }, { passive: true });
-addEventListener('scroll', markSection, { passive: true });
-addEventListener('resize', markSection);
+showPage();
 
 async function refresh() {
   clearTimeout(timer);
@@ -245,8 +251,7 @@ async function refresh() {
     const first = $('panel').hidden;
     $('panel').hidden = false;
     draw(status);
-    if (first && status.amazon) loadDevices();
-    if (first) loadMusic();
+    if (first) showPage();
   } catch (error) {
     if (!$('panel').hidden) toast(error.message);
     if (!$('signin').hidden) return;

@@ -168,16 +168,12 @@ nav a[aria-current] { background: var(--steel-900); color: var(--white); }
 .fix strong { display: block; }
 .fix span { color: var(--soft); font-size: 0.9375rem; }
 
-/* The rail: every section hangs from one line, like the portfolio's experience timeline */
-.rail { position: relative; padding-left: 28px; border-left: 1px solid var(--line-strong); }
-.rail section { position: relative; padding-bottom: 56px; scroll-margin-top: 24px; }
-.rail section:last-child { padding-bottom: 8px; }
-.rail section::before {
-  content: ''; position: absolute; left: -33px; top: 9px; width: 9px; height: 9px;
-  border-radius: 50%; border: 1px solid var(--steel-300); background: var(--ink);
-}
-.rail section.notice::before { border-color: var(--amber); background: var(--amber); }
-.rail h2 { font-size: 1.5rem; font-weight: 650; margin-bottom: 8px; }
+/* Pages: one shows at a time, chosen in the side bar */
+.page > h2 { padding-top: 56px; margin-bottom: 8px; font-size: clamp(1.75rem, 3.6vw, 2.25rem); font-weight: 700; letter-spacing: -0.02em; }
+.page h1:focus, .page h2:focus { outline: none; }
+.notice { margin-top: 8px; padding: 20px 22px; border: 1px solid rgb(255 176 0 / 0.35); border-radius: 14px; }
+.notice h2 { font-size: 1.25rem; font-weight: 650; margin-bottom: 6px; }
+.page-foot { margin-top: 32px; }
 .lead { color: var(--muted); font-size: 0.9375rem; max-width: 62ch; margin-bottom: 16px; }
 
 .items li { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
@@ -282,11 +278,12 @@ dialog h2 { font-size: 1.375rem; font-weight: 650; margin-bottom: 8px; }
 
 /* ---------------------------------------------------------------- phones */
 @media (max-width: 860px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  /* Two rows: the brand and Salir, then every page in a strip that scrolls sideways */
   .side {
-    z-index: 3; height: auto; flex-direction: row; align-items: center; gap: 12px;
-    padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line);
-    overflow-x: auto; scrollbar-width: none;
+    position: sticky; top: 0; z-index: 3; height: auto;
+    display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 8px;
+    padding: 10px 12px 8px; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible;
   }
   .brand { padding: 0 4px; }
   .brand .ring { width: 26px; height: 26px; }
@@ -294,13 +291,15 @@ dialog h2 { font-size: 1.375rem; font-weight: 650; margin-bottom: 8px; }
   nav ul { display: flex; }
   .side-foot { margin: 0; display: flex; }
   .side-foot .btn { white-space: nowrap; }
-  html { scroll-padding-top: 72px; }
-  .rail section { scroll-margin-top: 72px; }
+  nav { grid-column: 1 / -1; grid-row: 2; margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 12px; }
+  nav ul { gap: 4px; }
+  nav a { min-height: 44px; padding: 10px 14px; font-size: 1rem; }
+  .page > h2 { padding-top: 32px; }
+  .btn, .input, .chip { min-height: 44px; }
+  .swatch { width: 40px; height: 40px; }
 }
 @media (max-width: 560px) {
   .hero { grid-template-columns: 1fr; gap: 20px; padding-top: 32px; }
   .ring.big { width: 88px; height: 88px; }
   .field { grid-template-columns: 1fr; }
-  .rail { padding-left: 20px; }
-  .rail section::before { left: -25px; }
 }
