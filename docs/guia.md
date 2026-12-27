@@ -55,7 +55,9 @@ conectar un equipo Linux a Muse:
 
 1. Crea un token en [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens) (Account › SDK tokens) y lee sus
    [condiciones](https://gadgets.muse.ai/sdk-terms): uso personal y no comercial, el token es tuyo y no se comparte.
-2. Instala el SDK con su instalador (`install.sh --sdk-token …`). Queda en `/opt/musegadget`.
+2. Crea una cuenta propia para Muse, sin contraseña ni sudo: Muse podrá hacer en el servidor lo mismo que ella.
+   `sudo useradd --system --create-home --shell /usr/sbin/nologin muse`. Instala el SDK con su instalador para esa
+   cuenta (`bash install.sh --run-as muse`): te pide el token sin mostrarlo. Queda en `/opt/musegadget`.
 3. En la app de Muse: Ajustes › Dispositivos › Modo desarrollador › **Permitir dispositivos de la comunidad**, y
    luego **Añadir dispositivo**. Aparece como `MuseGadgetXXXXXX`.
 4. Compila su palabra de activación ("Hey Muse") dentro del repositorio de echo-muse, una vez clonado (paso 5):
@@ -75,9 +77,8 @@ abierto mientras habla, `adb` por Wi-Fi y los ajustes de luz y botones.
 ```sh
 git clone https://github.com/VegaTF/echo-muse && cd echo-muse
 sudo ./install.sh
-sudoedit /etc/echo-muse/echo-muse.conf      # ECHO_HOST y MUSE_VM_ID
-sudo usermod -aG muse <cuenta-de-muse>
-sudo systemctl restart echo-muse
+sudoedit /etc/echo-muse/echo-muse.conf      # ECHO_HOST
+sudo systemctl restart echo-muse-guard echo-muse musegadget
 ```
 
 Lo que hace el instalador está en el [README](../README.md#pasos), en «Qué hace el instalador».

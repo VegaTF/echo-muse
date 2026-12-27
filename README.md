@@ -104,7 +104,9 @@ La [guía de montaje](docs/guia.md) cuenta cada paso en detalle y cómo comproba
 1. **Desbloquea el Echo** con echo-dot-assist siguiendo
    [su guía](https://github.com/Gamer92000/echo-dot-assist/blob/main/docs/wiki/Install-and-setup.md), y ajústalo como
    explica [docs/echo.md](docs/echo.md). En el router, reserva una IP fija para el Echo y otra para el servidor.
-2. **Instala el Muse Gadget SDK** en el servidor, emparéjalo con tu cuenta y compila su palabra de activación:
+2. **Instala el Muse Gadget SDK** en el servidor para una cuenta propia sin sudo
+   (`sudo useradd --system --create-home --shell /usr/sbin/nologin muse` y su instalador con `--run-as muse`),
+   emparéjalo con tu cuenta y compila su palabra de activación:
    `linux/wakeword/build.sh --out <este-repo>/build/wakeword`.
 3. **Instala echo-muse**:
    ```sh
@@ -115,8 +117,8 @@ La [guía de montaje](docs/guia.md) cuenta cada paso en detalle y cómo comproba
 4. **Configúralo**: en `/etc/echo-muse/echo-muse.conf`, escribe la IP del Echo en `ECHO_HOST`. El resto de ajustes
    ya viene configurado y está explicado en [.env.example](.env.example).
    ```sh
-   sudo usermod -aG muse <cuenta-de-muse>     # para que Muse pueda manejar el altavoz
-   sudo systemctl restart echo-muse
+   sudo usermod -aG muse <cuenta-de-muse>     # si Muse no usa la cuenta muse: para que maneje el altavoz
+   sudo systemctl restart echo-muse-guard echo-muse musegadget
    ```
 5. **Enséñale a Muse** a hablar como un altavoz con las instrucciones de [docs/muse.md](docs/muse.md).
 6. **Abre el panel** en `http://<servidor>:8780`. La contraseña la da `sudo cat /var/lib/echo-muse/panel-password`.
