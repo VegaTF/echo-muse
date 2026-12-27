@@ -1,0 +1,15 @@
+# Music Assistant next to the bridge: Spotify, Apple Music, Deezer... played on the Echo over Sendspin.
+# Pinned: an update is a decision (docs/musica.md). Host network: it finds and feeds speakers on the LAN.
+services:
+  music-assistant:
+    image: ghcr.io/music-assistant/server:2.11.2
+    container_name: music-assistant
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - /var/lib/music-assistant:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
