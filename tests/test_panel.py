@@ -111,7 +111,7 @@ class HomeActionTest(unittest.TestCase):
 class MusicBaseUrlTest(unittest.TestCase):
     def test_music_assistant_at_the_address_the_panel_is_reached_by(self):
         self.assertEqual(music_base_url("100.1.2.3:8780", "http://127.0.0.1:8095"), "http://100.1.2.3:8095")
-        self.assertEqual(music_base_url("vserver.lan:8780", "http://127.0.0.1:9000"), "http://vserver.lan:9000")
+        self.assertEqual(music_base_url("servidor.lan:8780", "http://127.0.0.1:9000"), "http://servidor.lan:9000")
         self.assertEqual(music_base_url("[fd00::1]:8780", "http://127.0.0.1:8095"), "http://[fd00::1]:8095")
 
     def test_the_port_comes_from_the_music_assistant_address(self):

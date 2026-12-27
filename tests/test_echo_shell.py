@@ -40,8 +40,8 @@ class ShellTest(unittest.TestCase):
 
 class GuardTest(unittest.TestCase):
     def test_only_the_bridge_reaches_the_ports(self):
-        script = echo_shell.guard_script("192.168.1.169", [5555, 16700])
-        self.assertIn("-s 192.168.1.169 -j RETURN", script)
+        script = echo_shell.guard_script("192.168.1.10", [5555, 16700])
+        self.assertIn("-s 192.168.1.10 -j RETURN", script)
         self.assertIn("--dports 5555,16700 -j DROP", script)
         self.assertIn("ip6tables", script)  # adbd listens on IPv6 too
         self.assertIn("-t raw", script)  # the table the Echo's own firewall never rebuilds

@@ -28,7 +28,7 @@ class FakeHttp:
                 return 409, {"success": False, "error": "Setup already completed"}
             return 200, {"success": True, "token": "short"}
         if path == "/auth/login":
-            ok = body["credentials"] == {"username": "jorge", "password": "secreto123"}
+            ok = body["credentials"] == {"username": "ana", "password": "secreto123"}
             return (200, {"success": True, "token": "short"}) if ok else (401, {"success": False, "error": "Invalid credentials"})
         if path == "/api":
             command = body["command"]
@@ -73,7 +73,7 @@ class MusicAssistantTest(unittest.TestCase):
 
     def test_creating_the_account_keeps_a_long_lived_token_only(self):
         http = FakeHttp(onboarded=False)
-        run(self.client(http).create_account("jorge", "secreto123", "http://100.1.2.3:8095"))
+        run(self.client(http).create_account("ana", "secreto123", "http://100.1.2.3:8095"))
         self.assertEqual(self.token_file.read_text(), "long-lived")
         self.assertEqual(stat.S_IMODE(self.token_file.stat().st_mode), 0o600)
         commands = [body["command"] for _, path, body, _ in http.sent if path == "/api"]
@@ -84,12 +84,12 @@ class MusicAssistantTest(unittest.TestCase):
 
     def test_a_wrong_password_says_so(self):
         with self.assertRaises(MusicError):
-            run(self.client(FakeHttp()).sign_in("jorge", "otra", "http://h:8095"))
+            run(self.client(FakeHttp()).sign_in("ana", "otra", "http://h:8095"))
         self.assertFalse(self.token_file.exists())
 
     def test_status_lists_music_services_connected_and_to_connect(self):
         music = self.client(FakeHttp())
-        run(music.sign_in("jorge", "secreto123", "http://h:8095"))
+        run(music.sign_in("ana", "secreto123", "http://h:8095"))
         status = run(music.status())
         self.assertEqual((status["installed"], status["onboarded"], status["linked"]), (True, True, True))
         self.assertEqual(status["services"], [{"domain": "apple_music", "name": "Apple Music", "error": None}])
@@ -98,7 +98,7 @@ class MusicAssistantTest(unittest.TestCase):
     def test_a_setup_flow_goes_through_with_the_token(self):
         http = FakeHttp()
         music = self.client(http)
-        run(music.sign_in("jorge", "secreto123", "http://h:8095"))
+        run(music.sign_in("ana", "secreto123", "http://h:8095"))
         step = run(music.start("spotify"))
         self.assertEqual(step["flow_id"], "f1")
         self.assertEqual(http.sent[-1][2], {"command": "config/providers/setup", "args": {"provider_domain": "spotify"},
@@ -111,27 +111,27 @@ class MusicAssistantTest(unittest.TestCase):
     def test_an_account_made_elsewhere_is_signed_in_and_its_setup_finished(self):
         # The account exists but its first-run setup never finished: made in Music Assistant's own page, or cut off
         http = FakeHttp(onboarded=False, has_user=True)
-        run(self.client(http).create_account("jorge", "secreto123", "http://100.1.2.3:8095"))
+        run(self.client(http).create_account("ana", "secreto123", "http://100.1.2.3:8095"))
         self.assertEqual(self.token_file.read_text(), "long-lived")
         commands = [body["command"] for _, path, body, _ in http.sent if path == "/api"]
         self.assertEqual(commands, ["config/onboard_complete", "config/core/save", "auth/token/create"])
 
     def test_signing_in_points_music_assistant_at_the_panel_address(self):
         http = FakeHttp()
-        run(self.client(http).sign_in("jorge", "secreto123", "http://100.1.2.3:8095"))
+        run(self.client(http).sign_in("ana", "secreto123", "http://100.1.2.3:8095"))
         commands = [body["command"] for _, path, body, _ in http.sent if path == "/api"]
         self.assertEqual(commands, ["config/core/save", "auth/token/create"])
 
     def test_a_slow_music_assistant_is_a_plain_message(self):
         music = self.client(FakeHttp(slow={"config/providers/setup"}))
-        run(music.sign_in("jorge", "secreto123", "http://h:8095"))
+        run(music.sign_in("ana", "secreto123", "http://h:8095"))
         with self.assertRaisesRegex(MusicError, "no responde"):
             run(music.start("spotify"))
 
     def test_a_revoked_link_asks_to_sign_in_again(self):
         http = FakeHttp()
         music = self.client(http)
-        run(music.sign_in("jorge", "secreto123", "http://h:8095"))
+        run(music.sign_in("ana", "secreto123", "http://h:8095"))
         http.expired = True
         status = run(music.status())
         self.assertFalse(status["linked"])
@@ -141,7 +141,7 @@ class MusicAssistantTest(unittest.TestCase):
     def test_the_token_file_is_private_even_if_it_was_not(self):
         self.token_file.write_text("old")
         self.token_file.chmod(0o644)
-        run(self.client(FakeHttp()).sign_in("jorge", "secreto123", "http://h:8095"))
+        run(self.client(FakeHttp()).sign_in("ana", "secreto123", "http://h:8095"))
         self.assertEqual(stat.S_IMODE(self.token_file.stat().st_mode), 0o600)
 
 
