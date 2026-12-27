@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.2.0 (27/12/2026)
+
+- Panel rediseñado: una página por sección, con versión para el móvil, y el logo de echo-muse.
+- Casa en el panel: los aparatos y rutinas de Alexa en cuadros; tocar uno lo enciende o cambia brillo, color o
+  temperatura.
+- Música: Music Assistant junto al puente (Docker), con su cuenta y el alta de Spotify, Apple Music y demás desde
+  el panel. Entra en la copia diaria.
+- Las órdenes del altavoz ("para", "está") solo cuentan dichas sueltas, entre pausas: ya no cortan una frase.
+- Las alarmas del panel dicen en español cuándo suenan ("hoy 14:00"); el instalador avisa si el servidor está en
+  hora UTC.
+- El anillo ámbar respira de forma continua, sin saltos.
+- README con lo que está probado y lo que no.
+
 ## 0.1.0 (27/12/2026)
 
 Primera versión publicada.
