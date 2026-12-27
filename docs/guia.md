@@ -79,7 +79,7 @@ sudo usermod -aG muse <cuenta-de-muse>
 sudo systemctl restart echo-muse
 ```
 
-Lo que hace el instalador está en el [README](../README.md#qué-hace-el-instalador).
+Lo que hace el instalador está en el [README](../README.md#pasos), en «Qué hace el instalador».
 
 **Vas bien si** `journalctl -u echo-muse -f` dice que el Echo está conectado y, al decir "Hey Muse", el anillo se
 enciende y Muse contesta.

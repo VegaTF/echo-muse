@@ -22,7 +22,7 @@ in the Muse Gadget SDK's venv (`/opt/musegadget/venv`); asyncio throughout; no w
   and `/opt/musegadget/venv/bin/python -m scenarios.run -q [names]` (full suite: about 6 minutes, run it in the
   background).
 - Deploy on the live host with `sudo deploy/restart-when-idle.sh`: a plain restart cuts the owner's call.
-- Check on the real Echo with the wake flag and injected audio (README, Development); read both logs:
+- Check on the real Echo with the wake flag and injected audio (`docs/desarrollo.md`); read both logs:
   `journalctl -u echo-muse` and `adb shell cat /data/local/hassmic/boot.log`. The ring is judged only by the owner.
 - Under hassmic duplex (`-D`) only the `error` event ends a request: it must stay the last thing a turn sends.
 
