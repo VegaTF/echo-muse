@@ -15,7 +15,7 @@ import secrets
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from aiohttp import web
@@ -87,6 +87,21 @@ class RecentWarnings(logging.Handler):
                                  "text": record.getMessage()[:300]})
         except Exception:
             pass
+
+
+WEEKDAYS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+
+
+def when_text(due: float, now: float) -> str:
+    """An alarm's time as the panel says it: today, tomorrow or the weekday, in Spanish whatever the locale."""
+    moment, today = datetime.fromtimestamp(due), datetime.fromtimestamp(now).date()
+    if moment.date() == today:
+        day = "hoy"
+    elif moment.date() == today + timedelta(days=1):
+        day = "mañana"
+    else:
+        day = f"{WEEKDAYS[moment.weekday()]} {moment.day}/{moment.month}"
+    return f"{day} {moment:%H:%M}"
 
 
 def version(root: Path) -> str:
@@ -163,7 +178,9 @@ async def security_headers(request, handler):
         response = web.json_response({"error": "petición no válida"}, status=400)
     response.headers.update({
         "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-        "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+        "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+        # The font never changes and carries nothing private; everything else is live or behind the session
+        "Cache-Control": "max-age=604800" if request.path.endswith(".woff2") else "no-store"})
     return response
 
 
@@ -185,6 +202,7 @@ class Panel:
         app.router.add_get("/", self._page)
         app.router.add_get("/panel.css", self._static)
         app.router.add_get("/panel.js", self._static)
+        app.router.add_get("/archivo.woff2", self._static)
         app.router.add_get("/favicon.ico", lambda request: web.Response(status=204))
         app.router.add_post("/api/login", self._login)
         app.router.add_post("/api/logout", self._logout)
@@ -253,7 +271,7 @@ class Panel:
             "busy": self.busy,
             "notices": list(bridge.notices),
             "alarms": [{"id": alarm.id, "kind": alarm.kind, "label": alarm.label, "days": alarm.days,
-                        "due": datetime.fromtimestamp(alarm.due).strftime("%a %d/%m %H:%M"),
+                        "due": when_text(alarm.due, now),
                         "in_minutes": max(0, int((alarm.due - now) // 60))}
                        for alarm in bridge.announcer.alarms.pending()],
             "wake": {"hey_muse": True, "second": settings.second_wake_model.stem if settings.second_wake_model else "",

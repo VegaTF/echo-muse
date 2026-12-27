@@ -1,9 +1,10 @@
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from echo_muse.panel import LOGIN_TRIES, Panel, Sessions
+from echo_muse.panel import LOGIN_TRIES, Panel, Sessions, when_text
 
 
 class SessionsTest(unittest.TestCase):
@@ -63,3 +64,11 @@ class SettingsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WhenTextTest(unittest.TestCase):
+    def test_says_today_tomorrow_or_the_day_in_spanish(self):
+        now = datetime(2026, 12, 27, 9, 0).timestamp()
+        self.assertEqual(when_text(datetime(2026, 12, 27, 13, 0).timestamp(), now), "hoy 13:00")
+        self.assertEqual(when_text(datetime(2026, 12, 28, 7, 5).timestamp(), now), "mañana 07:05")
+        self.assertEqual(when_text(datetime(2027, 1, 1, 7, 0).timestamp(), now), "vie 1/1 07:00")
