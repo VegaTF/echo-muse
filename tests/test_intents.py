@@ -25,6 +25,7 @@ class ClassifyTest(unittest.TestCase):
         self.assertIs(classify(""), Intent.NONE)
         self.assertIs(classify("vale"), Intent.NONE)  # may answer a question of Muse's
         self.assertIs(classify("para nada"), Intent.NONE)
+        self.assertIs(classify("está"), Intent.NONE)  # "¿está puesto?" heard as its one known word
 
     def test_volume(self):
         for text in ("Sube el volumen", "más alto", "sube un poco"):

@@ -14,8 +14,12 @@ class SureWordsTest(unittest.TestCase):
     def test_lenient_keeps_the_sure_words(self):
         self.assertEqual(sure_words(result(("es", 0.47), ("pon", 0.7)), lenient=True), "pon")
 
-    def test_unknown_words_are_left_out(self):
+    def test_over_muses_voice_unknown_words_are_left_out(self):
         self.assertEqual(sure_words(result(("[unk]", 1.0), ("para", 1.0))), "para")
+
+    def test_said_alone_a_command_has_no_other_words_around_it(self):
+        self.assertEqual(sure_words(result(("[unk]", 1.0), ("para", 1.0), ("[unk]", 1.0)), alone=True), "")
+        self.assertEqual(sure_words(result(("para", 0.97)), alone=True), "para")
 
 
 class VocabularyTest(unittest.TestCase):

@@ -45,9 +45,12 @@ class CommandRecognizer:
         return CommandStream(recognizer, lenient)
 
 
-def sure_words(result: dict, lenient: bool = False) -> str:
+def sure_words(result: dict, lenient: bool = False, alone: bool = False) -> str:
     """Strict: nothing unless every word is sure, as a wrong "para" would cut Muse off. Lenient: the sure words
-    alone, for a ringing alarm, where "pospón" comes out as an unsure word and a sure "pon"."""
+    alone, for a ringing alarm, where "pospón" comes out as an unsure word and a sure "pon". Alone: a command is a
+    phrase of its own between pauses, so any other word in it ("es para hoy") makes it ordinary speech."""
+    if alone and any(word["word"] == "[unk]" for word in result.get("result", [])):
+        return ""
     words = [word for word in result.get("result", []) if word["word"] != "[unk]"]
     threshold = LENIENT_MIN_CONFIDENCE if lenient else MIN_WORD_CONFIDENCE
     unsure = [word for word in words if word["conf"] < threshold]
@@ -64,8 +67,9 @@ class CommandStream:
         self._recognizer = recognizer
         self._lenient = lenient
 
-    def feed(self, pcm16k: bytes) -> str | None:
-        """The sure words of a phrase that just ended, "" if nothing sure, None while one goes on."""
+    def feed(self, pcm16k: bytes, alone: bool = False) -> str | None:
+        """The sure words of a phrase that just ended, "" if nothing sure, None while one goes on. alone: no other
+        words may share the phrase; off while Muse talks, whose voice leaking into the microphone adds some."""
         if not self._recognizer.AcceptWaveform(pcm16k):
             return None
-        return sure_words(json.loads(self._recognizer.Result()), self._lenient)
+        return sure_words(json.loads(self._recognizer.Result()), self._lenient, alone)

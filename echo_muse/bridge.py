@@ -483,7 +483,7 @@ class Bridge:
             return
         if speech:
             turn.heard_voice()
-        text = turn.commands.feed(pcm16k)
+        text = turn.commands.feed(pcm16k, alone=not turn.state.speaking)
         if text is not None:
             asyncio.create_task(self._handle_phrase(turn, text))
         turn.queue_audio(pcm16k)

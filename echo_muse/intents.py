@@ -76,6 +76,8 @@ def classify(text: str) -> Intent:
         return Intent.QUIETER
     if phrase in STOP_PHRASES or words <= STOP_WORDS - {"vale", "oye", "ya"}:
         return Intent.STOP
+    if words == {"esta"}:  # "¿está puesto?" heard as its one known word; "ya está" and "vale está" still close
+        return Intent.NONE
     if phrase in GOODBYE_PHRASES or (words <= GOODBYE_WORDS and words & GOODBYE_KEYWORDS):
         return Intent.GOODBYE
     return Intent.NONE

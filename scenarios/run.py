@@ -210,6 +210,28 @@ async def sentence_with_para_does_not_stop(s: Scenario) -> None:
     s.check_clean_close()
 
 
+async def para_inside_a_sentence_does_not_stop(s: Scenario) -> None:
+    await s.wake("Pon una alarma")
+    await asyncio.sleep(4.5)
+    await s.say("Pero es para hoy")
+    await asyncio.sleep(1)
+    s.check(not s.bridge.turn.state.closing, "'para' inside a sentence must not stop the turn")
+    await s.until_closed(12)
+    s.check(s.muse.calls[0].turns == ["¿A qué hora?", "Alarma a las siete."], f"turns {s.muse.calls[0].turns}")
+    s.check_clean_close()
+
+
+async def esta_in_a_question_does_not_close(s: Scenario) -> None:
+    await s.wake("Pon una alarma")
+    await asyncio.sleep(4.5)
+    await s.say("¿Está puesto el recordatorio?")
+    await asyncio.sleep(1)
+    s.check(not s.bridge.turn.state.closing, "a question with 'está' must not be taken as a goodbye")
+    await s.until_closed(12)
+    s.check(s.muse.calls[0].turns == ["¿A qué hora?", "Alarma a las siete."], f"turns {s.muse.calls[0].turns}")
+    s.check_clean_close()
+
+
 async def stop_while_working(s: Scenario) -> None:
     await s.wake("¿Cuál es mi próximo turno?")
     await asyncio.sleep(3.5)
@@ -511,6 +533,8 @@ SCENARIOS = {
     "goodbye_closes": ([Reply("Claro, ¿de qué hablamos?"), Reply("De nada.", seconds=0.6)], goodbye_closes),
     "stop_word_cuts_reply": ([Reply("Había una vez...", seconds=15)], stop_word_cuts_reply),
     "sentence_with_para_does_not_stop": ([Reply("¿A qué hora?"), Reply("Alarma a las siete.")], sentence_with_para_does_not_stop),
+    "para_inside_a_sentence_does_not_stop": ([Reply("¿A qué hora?"), Reply("Alarma a las siete.")], para_inside_a_sentence_does_not_stop),
+    "esta_in_a_question_does_not_close": ([Reply("¿A qué hora?"), Reply("Alarma a las siete.")], esta_in_a_question_does_not_close),
     "stop_while_working": ([Reply("El lunes a las ocho.", filler="Lo miro.", work_before=8)], stop_while_working),
     "filler_then_answer_back_to_back": ([Reply("El lunes a las ocho.", filler="Lo miro.", work_before=0)], filler_then_answer_back_to_back),
     "wake_word_barges_in": ([Reply("Había una vez...", seconds=15), Reply("Son las cinco.")], wake_word_barges_in),
