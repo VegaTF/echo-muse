@@ -83,7 +83,7 @@ Todo tiene tests unitarios, y las llamadas completas se prueban además contra u
 | Aire acondicionado, colores y rutinas de Alexa | Tests; falta con un aparato real |
 | Bluetooth: emparejar y controlar la música del móvil | Tests; falta en el Echo |
 | Varios Echos en un servidor | Sin probar: solo hay un Echo |
-| Música con Music Assistant | Sin probar: documentado, no instalado |
+| Música con Music Assistant | Cuenta y alta de servicios desde el panel probadas; que suene en el Echo, sin probar |
 
 ## Qué no incluye (de momento)
 

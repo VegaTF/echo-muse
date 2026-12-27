@@ -9,16 +9,35 @@ Bluetooth». Luego, por voz: «para», «sigue», «siguiente», «anterior», �
 
 El Echo ya no es un altavoz de Alexa, así que las cuentas de música de la app de Alexa no llegan a él. Lo que sí sabe
 es sonar desde [Music Assistant](https://www.music-assistant.io/), un servidor de música libre que conecta esos
-servicios (y tu propia música) y la manda a los altavoces de casa.
+servicios (y tu propia música) y la manda a los altavoces de casa. Se instala junto al puente y se maneja desde el
+panel.
 
-1. Instala Music Assistant en el mismo servidor ([su guía](https://www.music-assistant.io/installation/), con Docker
-   sin Home Assistant) y añade tus servicios de música en su web.
-2. En la página de ajustes del Echo (`http://<ip del Echo>:28931`): **Music & Bluetooth › Music Assistant ›
+1. Instálalo (Docker, versión fijada en el archivo):
+
+   ```bash
+   sudo docker compose -f deploy/music-assistant/compose.yml up -d
+   sudo chmod 700 /var/lib/music-assistant   # guarda las cuentas de música
+   ```
+
+2. En el panel, **Música › Crear cuenta**: elige usuario y contraseña de Music Assistant. El panel la crea, se queda
+   solo con un token (`STATE_DIR/music-assistant.token`, 0600) y apunta Music Assistant a la dirección por la que
+   entras al panel. Music Assistant solo deja crear la cuenta en los 15 minutos siguientes a arrancar: si se pasa,
+   `sudo docker restart music-assistant` y otra vez.
+3. **Conectar Spotify / Apple Music / …**: el panel sigue los pasos de Music Assistant; el inicio de sesión se abre en
+   una ventana del propio servicio y vuelve solo. Spotify pide Premium; Apple Music, suscripción, y su integración
+   es no oficial (el token caduca y hay que reconectar de vez en cuando).
+4. En la página de ajustes del Echo (`http://<ip del Echo>:28931`): **Music & Bluetooth › Music Assistant ›
    Music Assistant without pairing**. Sin Home Assistant no hay emparejamiento seguro: con esto, cualquier Music
    Assistant de tu red puede sonar en el Echo, y en una red de casa es lo normal.
-3. Music Assistant encuentra el Echo solo. Si está en otra subred, en su proveedor **Sendspin › Manual IP addresses
-   for discovery** pon `<ip del Echo>:28928`.
+5. Music Assistant encuentra el Echo solo. Si está en otra subred, en su proveedor **Sendspin › Manual IP addresses
+   for discovery** pon `<ip del Echo>:28928`. El resto de ajustes, en **Abrir Music Assistant** desde el panel
+   (puerto 8095).
 
 Cuando hables, el Echo baja la música (**Sound › Speaker › Music ducking**, 16 dB por defecto) y la sube al terminar.
 
-Sin probar en esta instalación todavía: la parte del Echo viene de la documentación de echo-dot-assist.
+La copia diaria (`deploy/backup.sh`) guarda `settings.json` de Music Assistant, con las cuentas conectadas cifradas.
+Para recuperarlo: `sudo docker stop music-assistant`, copia el archivo a `/var/lib/music-assistant/` y
+`sudo docker start music-assistant`.
+
+Probado en esta instalación: la cuenta y el alta de servicios desde el panel contra Music Assistant 2.11.2 (hasta la
+ventana de inicio de sesión de Spotify y Apple Music). Sin probar: que el Echo suene desde Music Assistant.

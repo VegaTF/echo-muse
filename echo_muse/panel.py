@@ -22,6 +22,7 @@ from aiohttp import web
 
 from . import conf_file
 from .control import run_home
+from .music import MusicAssistant, MusicError
 
 log = logging.getLogger(__name__)
 
@@ -88,6 +89,20 @@ class RecentWarnings(logging.Handler):
                                  "text": record.getMessage()[:300]})
         except Exception:
             pass
+
+
+FLOW_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+HOST = re.compile(r"[A-Za-z0-9.-]{1,253}|\[[0-9A-Fa-f:]{2,45}\]")
+
+
+def music_base_url(panel_host: str, music_url: str) -> str:
+    """Music Assistant at the address the panel is reached by: a sign-in window it opens (Apple Music) has to come
+    back to it from the user's own browser, over the LAN or a VPN alike."""
+    host = panel_host.rsplit(":", 1)[0] if not panel_host.endswith("]") else panel_host
+    if not HOST.fullmatch(host):
+        raise ValueError("dirección no válida")
+    port = music_url.rsplit(":", 1)[-1].strip("/") if music_url.count(":") == 2 else "8095"
+    return f"http://{host}:{port}"
 
 
 # What a card in Casa can send (see Home.cards); anything else stays with Muse and the voice.
@@ -197,6 +212,8 @@ class Panel:
         state = bridge.settings.state_dir
         self.sessions = Sessions(panel_password(state), panel_secret(state))
         self.busy = ""  # what a long job (training, Amazon login) is doing now
+        settings = bridge.settings
+        self.music = MusicAssistant(settings.music_assistant_url, state / "music-assistant.token")
 
     # --- serving ---------------------------------------------------------------------------------
 
@@ -211,6 +228,7 @@ class Panel:
         app.router.add_post("/api/logout", self._logout)
         app.router.add_get("/api/status", self._status)
         app.router.add_get("/api/devices", self._devices)
+        app.router.add_get("/api/music", self._music_status)
         app.router.add_post("/api/do", self._do)
         runner = web.AppRunner(app, access_log=None)
         await runner.setup()
@@ -292,6 +310,45 @@ class Panel:
             raise ValueError("control no válido")
         return await run_home(self.bridge.home, {key: str(request.get(key, "")) for key in ("action", "name", "value")})
 
+    async def _music(self, action: str, body: dict):
+        music = self.music
+        if action in ("music_create", "music_sign_in"):
+            username, password = str(body.get("username", "")), str(body.get("password", ""))
+            if not username.strip() or not password:
+                raise ValueError("faltan el usuario o la contraseña")
+            if action == "music_sign_in":
+                await music.sign_in(username, password)
+            else:
+                await music.create_account(username, password, music_base_url(body["panel_host"], music.url))
+            return "music linked"
+        if action == "music_forget":
+            music.forget()
+            return "music unlinked"
+        if action == "music_start":
+            return await music.start(str(body.get("domain", "")))
+        flow_id = str(body.get("flow_id", ""))
+        if not FLOW_ID.fullmatch(flow_id):
+            raise ValueError("paso no válido")
+        if action == "music_submit":
+            values = body.get("values")
+            if not isinstance(values, dict) or len(values) > 40:
+                raise ValueError("valores no válidos")
+            return await music.submit(flow_id, values)
+        if action == "music_step":
+            return await music.step(flow_id)
+        if action == "music_abort":
+            await music.abort(flow_id)
+            return "aborted"
+        raise ValueError(f"no sé hacer {action!r}")
+
+    async def _music_status(self, request):
+        if not self._signed_in(request):
+            return web.json_response({"error": "inicia sesión"}, status=401)
+        try:
+            return web.json_response(await self.music.status())
+        except MusicError as error:
+            return web.json_response({"installed": True, "error": str(error)})
+
     async def _devices(self, request):
         if not self._signed_in(request):
             return web.json_response({"error": "inicia sesión"}, status=401)
@@ -309,9 +366,12 @@ class Panel:
         if request.headers.get(CHANGE_HEADER) != "1":
             return web.json_response({"error": "petición no válida"}, status=400)
         body = await request.json()
+        if not isinstance(body, dict):
+            return web.json_response({"error": "petición no válida"}, status=400)
+        body["panel_host"] = request.host  # where the user reaches us; never taken from the body
         try:
             result = await self.do(str(body.get("action", "")), body)
-        except ValueError as error:
+        except (ValueError, MusicError) as error:
             return web.json_response({"error": str(error)}, status=400)
         except Exception as error:
             log.warning("panel action failed: %s", error)
@@ -342,6 +402,8 @@ class Panel:
             return await self._train()
         if action == "home":
             return await self._home(body.get("request"))
+        if action.startswith("music_"):
+            return await self._music(action, body)
         if action == "restart":
             bridge.restart_when_idle()
             return "restarting"

@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from echo_muse.panel import LOGIN_TRIES, Panel, Sessions, when_text
+from echo_muse.panel import LOGIN_TRIES, Panel, Sessions, music_base_url, when_text
 
 
 class SessionsTest(unittest.TestCase):
@@ -33,7 +33,8 @@ class SettingsTest(unittest.TestCase):
         self.conf = directory / "echo-muse.conf"
         self.conf.write_text("ECHO_HOST=echo.lan\nQUIET_HOURS=23:00-08:00\n#WAKE_VERIFIER=/v.pkl\n")
         self.restarts = []
-        bridge = SimpleNamespace(settings=SimpleNamespace(state_dir=directory, follow_up_seconds=5.0),
+        bridge = SimpleNamespace(settings=SimpleNamespace(state_dir=directory, follow_up_seconds=5.0,
+                                                       music_assistant_url="http://127.0.0.1:8095"),
                                  restart_when_idle=lambda: self.restarts.append(1))
         self.panel = Panel(bridge, self.conf, directory)
 
@@ -90,7 +91,8 @@ class HomeActionTest(unittest.TestCase):
                 return f"{name} en {color}"
 
         directory = Path(tempfile.mkdtemp())
-        bridge = SimpleNamespace(settings=SimpleNamespace(state_dir=directory), home=Home())
+        bridge = SimpleNamespace(settings=SimpleNamespace(state_dir=directory, music_assistant_url="http://127.0.0.1:8095"),
+                                 home=Home())
         self.panel = Panel(bridge, directory / "echo-muse.conf", directory)
 
     def test_runs_a_control_of_a_card(self):
@@ -104,3 +106,15 @@ class HomeActionTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 asyncio.run(self.panel.do("home", {"request": request}))
         self.assertEqual(self.calls, [])
+
+
+class MusicBaseUrlTest(unittest.TestCase):
+    def test_music_assistant_at_the_address_the_panel_is_reached_by(self):
+        self.assertEqual(music_base_url("100.1.2.3:8780", "http://127.0.0.1:8095"), "http://100.1.2.3:8095")
+        self.assertEqual(music_base_url("vserver.lan:8780", "http://127.0.0.1:9000"), "http://vserver.lan:9000")
+        self.assertEqual(music_base_url("[fd00::1]:8780", "http://127.0.0.1:8095"), "http://[fd00::1]:8095")
+
+    def test_a_forged_host_is_refused(self):
+        for host in ("evil.com/x:8780", "a b:1", "@evil:1"):
+            with self.assertRaises(ValueError):
+                music_base_url(host, "http://127.0.0.1:8095")

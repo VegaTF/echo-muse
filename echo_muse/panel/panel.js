@@ -16,6 +16,7 @@ const RESULTS = {
   'nothing changed': 'No había nada que cambiar.',
   'saved; restarting when idle': 'Guardado. Se aplica en cuanto el altavoz esté libre.',
   'signed in': 'Sesión de Amazon guardada.',
+  'music linked': 'Music Assistant enlazado con el panel.',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -245,6 +246,7 @@ async function refresh() {
     $('panel').hidden = false;
     draw(status);
     if (first && status.amazon) loadDevices();
+    if (first) loadMusic();
   } catch (error) {
     if (!$('panel').hidden) toast(error.message);
     if (!$('signin').hidden) return;
@@ -393,6 +395,212 @@ async function loadDevices() {
   }
 }
 $('load-devices').addEventListener('click', loadDevices);
+
+// --- Música: Music Assistant's account, services and their setup, step by step ----------------------
+
+const MUSIC_PORT = 8095;
+// Shown first; every other music service Music Assistant offers sits under «Más servicios»
+const POPULAR = ['apple_music', 'spotify', 'deezer', 'tidal', 'ytmusic', 'qobuz', 'soundcloud'];
+const POLL_STEP_MS = 2000;
+let music = null;
+let flow = null;  // { id, name, timer }
+
+async function loadMusic() {
+  try {
+    music = await api('/api/music');
+  } catch (error) {
+    music = { installed: true, error: error.message };
+  }
+  drawMusic(music);
+}
+
+function drawMusic(m) {
+  const form = $('music-account');
+  const open = $('music-open');
+  open.href = `${location.protocol}//${location.hostname}:${MUSIC_PORT}`;
+  open.hidden = !m.installed;
+  form.hidden = true;
+  $('music-services').replaceChildren();
+  $('music-available').replaceChildren();
+  if (!m.installed) {
+    $('music-lead').replaceChildren('Spotify, Apple Music o Deezer en el Echo: instala Music Assistant en este servidor (',
+      el('a', { href: 'https://github.com/VegaTF/echo-muse/blob/main/docs/musica.md' }, 'cómo'), ') y conéctalos desde aquí.');
+    return;
+  }
+  if (m.error) {
+    $('music-lead').textContent = m.error;
+    return;
+  }
+  if (!m.onboarded || !m.linked) {
+    const creating = !m.onboarded;
+    $('music-lead').textContent = creating
+      ? 'Crea la cuenta de Music Assistant: con ella el panel conecta tus servicios de música.'
+      : 'Enlaza Music Assistant con el panel: entra una vez con tu cuenta de Music Assistant.';
+    $('music-password-hint').textContent = creating ? '8 caracteres o más; no se guarda aquí' : 'No se guarda aquí';
+    $('music-password').autocomplete = creating ? 'new-password' : 'current-password';
+    $('music-account-send').textContent = creating ? 'Crear cuenta' : 'Enlazar';
+    form.dataset.mode = creating ? 'music_create' : 'music_sign_in';
+    form.hidden = false;
+    return;
+  }
+  $('music-lead').textContent = m.services.length
+    ? 'Pídelo por voz o desde la app de Music Assistant. Conectados:'
+    : 'Conecta un servicio de música: el inicio de sesión se abre en una ventana del propio servicio.';
+  $('music-services').replaceChildren(...m.services.map((service) => el('li', {},
+    el('span', { class: 'what' }, service.name,
+       el('span', { class: 'when' }, service.error ? `Falla: ${service.error}` : 'Conectado')))));
+  const connect = (service) => el('button', { type: 'button', class: 'btn',
+    onclick: () => startFlow(service.domain, service.name) }, `Conectar ${service.name}`);
+  const popular = POPULAR.map((domain) => m.available.find((service) => service.domain === domain)).filter(Boolean);
+  const others = m.available.filter((service) => !POPULAR.includes(service.domain));
+  $('music-available').replaceChildren(...popular.map(connect),
+    ...(others.length ? [el('details', { class: 'more' }, el('summary', {}, 'Más servicios'),
+      el('div', { class: 'services' }, ...others.map(connect)))] : []));
+}
+
+$('music-account').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const send = $('music-account-send');
+  send.disabled = true;
+  $('music-error').textContent = '';
+  try {
+    const { result } = await api('/api/do', { action: form.dataset.mode, username: $('music-user').value,
+                                              password: $('music-password').value });
+    $('music-password').value = '';
+    toast(RESULTS[result] || 'Hecho.');
+    await loadMusic();
+  } catch (error) {
+    $('music-error').textContent = error.message;
+  } finally {
+    send.disabled = false;
+  }
+});
+
+async function flowCall(action, extra) {
+  const { result } = await api('/api/do', { action, ...extra });
+  return result;
+}
+
+async function startFlow(domain, name) {
+  flow = { id: '', name, timer: 0 };
+  $('flow-error').textContent = '';
+  $('flow').showModal();
+  showStep({ type: 'progress', title: name, progress_text: 'Preparando…' });
+  try {
+    showStep(await flowCall('music_start', { domain }));
+  } catch (error) {
+    showStep({ type: 'abort', title: name, description: error.message });
+  }
+}
+
+function field(entry) {
+  const id = `flow-${entry.key}`;
+  const label = entry.label || entry.key;
+  if (entry.type === 'label') return el('p', { class: 'lead' }, label);
+  if (entry.type === 'alert') return el('p', { class: 'flow-alert' }, label);
+  if (entry.type === 'divider') return el('hr', { class: 'rule' });
+  if (entry.type === 'boolean') {
+    const box = el('input', { type: 'checkbox', id, name: entry.key });
+    box.checked = Boolean(entry.value ?? entry.default_value);
+    return el('div', { class: 'field toggle' }, el('label', { for: id }, label,
+      entry.description ? el('span', { class: 'sub' }, entry.description) : null),
+      el('span', { class: 'switch' }, box, el('span', {})));
+  }
+  let input;
+  if (entry.options && entry.options.length) {
+    input = el('select', { id, name: entry.key, class: 'input' },
+      ...entry.options.map((option) => el('option', { value: String(option.value) }, option.title ?? String(option.value))));
+  } else {
+    const type = entry.type === 'secure_string' ? 'password' : ['integer', 'float'].includes(entry.type) ? 'number' : 'text';
+    input = el('input', { id, name: entry.key, class: 'input', type, autocomplete: 'off' });
+  }
+  const value = entry.value ?? entry.default_value;
+  if (value != null) input.value = String(value);
+  if (entry.required) input.required = true;
+  return el('div', { class: 'stack' }, el('label', { for: id }, label,
+    entry.description ? el('span', { class: 'sub' }, entry.description) : null), input);
+}
+
+function readFields(entries) {
+  const values = {};
+  for (const entry of entries) {
+    const input = $(`flow-${entry.key}`);
+    if (!input) continue;
+    if (entry.type === 'boolean') values[entry.key] = input.checked;
+    else if (['integer', 'float'].includes(entry.type)) values[entry.key] = input.value === '' ? null : Number(input.value);
+    else values[entry.key] = input.value;
+  }
+  return values;
+}
+
+function pollStep() {
+  clearTimeout(flow.timer);
+  flow.timer = setTimeout(async () => {
+    if (!flow || !$('flow').open) return;
+    try {
+      showStep(await flowCall('music_step', { flow_id: flow.id }));
+    } catch (error) {
+      showStep({ type: 'abort', title: flow.name, description: error.message });
+    }
+  }, POLL_STEP_MS);
+}
+
+function showStep(step) {
+  if (!flow) return;
+  if (step.flow_id) flow.id = step.flow_id;
+  clearTimeout(flow.timer);
+  $('flow-title').textContent = step.title || flow.name;
+  $('flow-text').textContent = step.description || step.progress_text || '';
+  const errors = step.errors || {};
+  $('flow-error').textContent = errors.base || Object.values(errors)[0] || '';
+  const cancel = el('button', { type: 'button', class: 'btn quiet', onclick: closeFlow }, 'Cancelar');
+  if (step.type === 'form') {
+    const entries = (step.entries || []).filter((entry) => !entry.hidden && (!entry.advanced || entry.required));
+    $('flow-fields').replaceChildren(...entries.map(field));
+    const send = el('button', { type: 'submit', class: 'btn primary' }, step.last_step ? 'Guardar' : 'Continuar');
+    $('flow-form').onsubmit = async (event) => {
+      event.preventDefault();
+      send.disabled = true;
+      try {
+        showStep(await flowCall('music_submit', { flow_id: flow.id, values: readFields(entries) }));
+      } catch (error) {
+        $('flow-error').textContent = error.message;
+        send.disabled = false;
+      }
+    };
+    $('flow-actions').replaceChildren(send, cancel);
+    return;
+  }
+  $('flow-form').onsubmit = (event) => event.preventDefault();
+  $('flow-fields').replaceChildren();
+  if (step.type === 'external') {
+    const opener = el('a', { class: 'btn primary', href: step.url, target: '_blank', rel: 'noopener' },
+      'Abrir la ventana de inicio de sesión');
+    $('flow-actions').replaceChildren(opener, cancel);
+    pollStep();
+  } else if (step.type === 'progress') {
+    $('flow-actions').replaceChildren(cancel);
+    pollStep();
+  } else if (step.type === 'finish') {
+    const name = flow.name;
+    closeFlow(false);
+    toast(`${name} conectado.`);
+    loadMusic();
+  } else {
+    if (!$('flow-text').textContent) $('flow-text').textContent = 'No se pudo terminar.';
+    $('flow-actions').replaceChildren(el('button', { type: 'button', class: 'btn', onclick: () => closeFlow(false) }, 'Cerrar'));
+  }
+}
+
+function closeFlow(abort = true) {
+  if (!flow) return;
+  clearTimeout(flow.timer);
+  if (abort && flow.id) flowCall('music_abort', { flow_id: flow.id }).catch(() => {});
+  flow = null;
+  $('flow').close();
+}
+$('flow').addEventListener('cancel', (event) => { event.preventDefault(); closeFlow(); });
 
 // --- Amazon -----------------------------------------------------------------------------------
 

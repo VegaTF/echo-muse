@@ -155,9 +155,21 @@
 
       <section id="musica" aria-labelledby="h-music">
         <h2 id="h-music">Música</h2>
-        <p class="lead">El móvil suena en el Echo por Bluetooth y lo controlas por voz («para», «siguiente»). Spotify, Apple Music o
-          Deezer directos en el Echo: <a href="https://github.com/VegaTF/echo-muse/blob/main/docs/musica.md">con Music Assistant</a>.</p>
-        <div class="actions"><button type="button" class="btn" data-action="pair">Emparejar un móvil</button></div>
+        <p class="lead" id="music-lead">Spotify, Apple Music, Deezer y más, con Music Assistant en este servidor.</p>
+        <ul class="items" id="music-services"></ul>
+        <div class="services" id="music-available"></div>
+        <form id="music-account" class="music-account" hidden>
+          <div class="stack"><label for="music-user">Usuario de Music Assistant</label>
+            <input id="music-user" class="input" autocomplete="username" required></div>
+          <div class="stack"><label for="music-password">Contraseña <span class="sub" id="music-password-hint"></span></label>
+            <input id="music-password" class="input" type="password" required></div>
+          <p class="error" id="music-error" role="alert"></p>
+          <div class="actions"><button type="submit" class="btn primary" id="music-account-send"></button></div>
+        </form>
+        <div class="actions">
+          <button type="button" class="btn" data-action="pair">Emparejar un móvil por Bluetooth</button>
+          <a class="btn quiet" id="music-open" target="_blank" rel="noopener" hidden>Abrir Music Assistant</a>
+        </div>
       </section>
 
       <section id="fallos" aria-labelledby="h-log">
@@ -183,6 +195,16 @@
       <button type="submit" class="btn primary" value="send">Entrar</button>
       <button type="button" class="btn quiet" id="amazon-cancel">Cancelar</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="flow" aria-labelledby="flow-title">
+  <form id="flow-form" method="dialog">
+    <h2 id="flow-title"></h2>
+    <p class="lead" id="flow-text"></p>
+    <div id="flow-fields"></div>
+    <p class="error" id="flow-error" role="alert"></p>
+    <div class="actions" id="flow-actions"></div>
   </form>
 </dialog>
 

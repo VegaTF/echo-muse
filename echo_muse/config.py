@@ -23,6 +23,7 @@ class Settings:
     panel_port: int = 8780  # 0: no panel
     panel_host: str = "0.0.0.0"
     conf_file: Path = Path("/etc/echo-muse/echo-muse.conf")  # what the panel changes
+    music_assistant_url: str = "http://127.0.0.1:8095"  # its music services, managed from the panel
     alexa_login: Path | None = None  # one Amazon login for every Echo; STATE_DIR/alexa-login.json when unset
     save_false_wakes: bool = False
     notify_command: str = ""
@@ -60,6 +61,7 @@ def load_settings() -> Settings:
         panel_port=int(os.environ.get("PANEL_PORT") or 8780),
         panel_host=os.environ.get("PANEL_HOST") or "0.0.0.0",
         conf_file=Path(os.environ.get("CONF_FILE") or "/etc/echo-muse/echo-muse.conf"),
+        music_assistant_url=os.environ.get("MUSIC_ASSISTANT_URL") or "http://127.0.0.1:8095",
         echo_adb=os.environ.get("ECHO_ADB") or f"{echo_host}:5555",
         notify_command=os.environ.get("NOTIFY_COMMAND", ""),
         save_false_wakes=os.environ.get("SAVE_FALSE_WAKES", "0").lower() in ("1", "true", "yes"),

@@ -66,6 +66,7 @@ html { scrollbar-color: var(--steel-700) var(--ink); }
 /* ---------------------------------------------------------------- controls */
 button, input, select { font: inherit; color: inherit; }
 .btn {
+  text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 40px; padding: 0 16px;
   border: 1px solid var(--line-strong); border-radius: 10px;
@@ -234,6 +235,22 @@ nav a[aria-current] { background: var(--steel-900); color: var(--white); }
 }
 .swatch:hover:not(:disabled) { transform: scale(1.1); }
 .swatch:disabled { box-shadow: 0 0 0 3px var(--ink-2), 0 0 0 5px var(--swatch); cursor: progress; }
+
+/* Música: services to connect, the account form and the more-services fold */
+.services { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.services:empty { display: none; }
+.music-account { max-width: 26rem; margin-top: 16px; }
+.more { flex-basis: 100%; }
+.more summary {
+  width: fit-content; padding: 8px 2px; cursor: pointer; color: var(--muted); font-size: 0.9375rem;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.more summary:hover { color: var(--white); }
+.more .services { margin-top: 8px; }
+#flow-fields { display: grid; gap: 4px; }
+#flow-fields .field { border-top: 0; padding: 8px 0; }
+.flow-alert { padding: 12px 14px; border: 1px solid rgb(255 176 0 / 0.35); border-radius: 10px; color: var(--soft); font-size: 0.875rem; }
+.rule { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
 
 .field { display: grid; grid-template-columns: 1fr 13rem; gap: 8px 24px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .field.toggle { grid-template-columns: 1fr auto; }
