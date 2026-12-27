@@ -357,8 +357,8 @@ class Panel:
             await login(path, email, password, code)
         except Exception as error:
             log.warning("Amazon login refused: %s", error)
-            raise ValueError("Amazon no aceptó el inicio de sesión. Revisa el correo y la contraseña; si te acaba de "
-                             "llegar un SMS con un código nuevo, escríbelo y vuelve a entrar.") from None
+            raise ValueError("Amazon no aceptó el inicio de sesión. Revisa el correo y la contraseña, y escribe un código "
+                             "recién salido de tu app de autenticación.") from None
         finally:
             self.busy = ""
         self.bridge.home.alexa.forget()

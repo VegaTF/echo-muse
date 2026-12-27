@@ -10,10 +10,8 @@ Necesitas la verificación en dos pasos de Amazon con una **app de autenticació
 Authenticator, 1Password...): los códigos por SMS no sirven aquí. Actívala en amazon.es › Cuenta › Inicio de sesión y
 seguridad › Verificación en dos pasos.
 
-```sh
-sudo echo-muse-alexa-login
-sudo systemctl restart echo-muse
-```
+Después, en el [panel](panel.md): **Estado › Amazon › Iniciar sesión**. O en la terminal del servidor:
+`sudo echo-muse-alexa-login`.
 
 Te pide el email, la contraseña y el código de la app. La contraseña no se guarda: solo la sesión que devuelve
 Amazon, en `STATE_DIR/alexa-login.json`, legible solo por root. Para cerrar la sesión, borra ese archivo.

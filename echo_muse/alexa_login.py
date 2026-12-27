@@ -46,7 +46,7 @@ def main() -> None:
         sys.exit("Ejecútalo con sudo: la sesión se guarda donde solo la lee el servicio.")
     email = input("Email de Amazon: ").strip()
     password = getpass.getpass("Contraseña de Amazon (no se muestra): ")
-    code = input("Código de 6 cifras (app de autenticación o SMS): ").strip()
+    code = input("Código de 6 cifras de tu app de autenticación: ").strip()
     path = state_dir() / "alexa-login.json"
     asyncio.run(login(path, email, password, code))
     print(f"Sesión guardada en {path}. El puente la usa en la siguiente orden de casa.")
