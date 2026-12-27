@@ -3,6 +3,8 @@
 Bridge between an Echo Dot running echo-dot-assist (hassmic, Wyoming) and a Muse realtime voice call. Python 3.14
 in the Muse Gadget SDK's venv (`/opt/musegadget/venv`); asyncio throughout; no web framework.
 
+Installing it for someone rather than developing it: follow `docs/instalar-con-asistente.md` instead of this file.
+
 ## Map
 
 - `echo_muse/bridge.py`: the core. Echo link, microphone routing, one turn per wake word, ring tracking.

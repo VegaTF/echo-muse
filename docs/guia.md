@@ -81,7 +81,7 @@ sudoedit /etc/echo-muse/echo-muse.conf      # ECHO_HOST
 sudo systemctl restart echo-muse-guard echo-muse musegadget
 ```
 
-Lo que hace el instalador está en el [README](../README.md#pasos), en «Qué hace el instalador».
+Lo que hace el instalador está en el [README](../README.md#instalación-completa-a-mano), en «Qué hace el instalador».
 
 **Vas bien si** `journalctl -u echo-muse -f` dice que el Echo está conectado y, al decir "Hey Muse", el anillo se
 enciende y Muse contesta.

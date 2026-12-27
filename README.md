@@ -97,7 +97,27 @@ solo ejecuta los pasos de domótica. Por ahora solo habla español.
   limitan a uso personal y no comercial.
 - Una cuenta de **Amazon** con verificación en dos pasos por app, solo si quieres la domótica.
 
-### Pasos
+### Instalación fácil, con un asistente
+
+Un asistente de terminal como [Claude Code](https://code.claude.com/docs/en/overview) hace casi toda
+la instalación por ti: instala lo necesario, ajusta el Echo, configura el puente y comprueba cada paso. Tú haces lo
+que necesita tus manos o tus cuentas (desbloquear el Echo, crear el token de Muse, emparejar el móvil, iniciar sesión
+en Amazon), y te avisa en cada momento. Las contraseñas y el token los escribes tú en tu terminal, nunca en el chat.
+
+1. En el servidor, instala el asistente. Con Claude Code (necesita una cuenta de Claude de pago):
+   ```sh
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+2. Ábrelo con `claude` y pégale esto:
+   ```text
+   Instala echo-muse en este servidor. Clona https://github.com/VegaTF/echo-muse en ~/echo-muse y sigue
+   docs/instalar-con-asistente.md. Haz tú todo lo que puedas y párate a pedirme lo que solo puedo hacer yo.
+   ```
+
+Sirve igual con otros asistentes, como Codex o Gemini CLI. Las instrucciones que sigue están en
+[docs/instalar-con-asistente.md](docs/instalar-con-asistente.md).
+
+### Instalación completa, a mano
 
 La [guía de montaje](docs/guia.md) cuenta cada paso en detalle y cómo comprobar que ha ido bien.
 

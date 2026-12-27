@@ -28,6 +28,8 @@ command -v ffmpeg >/dev/null || echo "note: without ffmpeg (apt install ffmpeg) 
 step "Python packages"
 # uv often lives in the invoking user's ~/.local/bin, out of sudo's PATH.
 UV=$(command -v uv || { [ -n "${SUDO_USER:-}" ] && sudo -u "$SUDO_USER" bash -lc 'command -v uv'; } || true)
+# The SDK brings its own: Ubuntu's Python has no ensurepip for the fallback below.
+[ -n "$UV" ] || { [ -x /opt/musegadget/bin/uv ] && UV=/opt/musegadget/bin/uv; } || true
 if [ -n "$UV" ]; then
     "$UV" pip install -q -p "$PYTHON" -r "$ROOT/requirements.txt"
 else

@@ -2,6 +2,8 @@
 
 ## 0.2.0 (27/12/2026)
 
+- Instalación con un asistente de terminal: un mensaje y el asistente monta todo, parándose solo en lo que necesita
+  tus manos o tus cuentas ([docs/instalar-con-asistente.md](docs/instalar-con-asistente.md)).
 - `MUSE_VM_ID` ya no hace falta si tu cuenta tiene un solo Muse; con varios, el registro dice cuáles hay. La guía
   manual pedía un comando del SDK que no existe (`musegadget vms`).
 - Muse se instala en una cuenta propia sin sudo, también en la guía manual.
