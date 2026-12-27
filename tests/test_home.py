@@ -56,6 +56,15 @@ class HomeTest(unittest.TestCase):
         self.assertEqual(listed[0], "Bombilla (luz): encender, apagar, brillo, color, blanco")
         self.assertIn("aire (termostato): encender, apagar, temperatura, modo", listed)
 
+    def test_cards_for_the_panel_join_devices_of_the_same_name(self):
+        cards = run(Home(FakeAlexa()).cards())
+        self.assertEqual(cards[0], {"name": "Bombilla", "category": "LIGHT", "kind": "luz", "count": 2,
+                                    "abilities": ["power", "brightness", "color", "white"]})
+        self.assertIn({"name": "aire", "category": "THERMOSTAT", "kind": "termostato", "count": 1,
+                       "abilities": ["power", "temperature", "mode"]}, cards)
+        lock = next(card for card in cards if card["name"] == "Puerta")
+        self.assertEqual((lock["kind"], lock["abilities"]), ("smartlock", []))
+
     def test_a_device_of_a_kind_never_seen_still_shows_its_operations(self):
         self.assertIn("Puerta (smartlock): lock, unlock", run(Home(FakeAlexa()).names()))
 

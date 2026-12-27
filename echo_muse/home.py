@@ -65,6 +65,26 @@ class Home:
             listed.append(f"{device['name']} ({kind}): {', '.join(abilities) or 'solo lectura'}")
         return listed
 
+    async def cards(self) -> list[dict]:
+        """What the panel draws: one card per name (lights that share one move together), with the controls it
+        has; a kind of device never seen gets a card with no controls, and is still handled by voice."""
+        cards: dict[str, dict] = {}
+        for device in await self.alexa.devices():
+            card = cards.setdefault(plain(device["name"]), {
+                "name": device["name"], "category": device["category"],
+                "kind": CATEGORIES.get(device["category"], device["category"].lower().replace("_", " ")),
+                "count": 0, "abilities": []})
+            card["count"] += 1
+            features = device["features"]
+            offered = [*(["power"] if "power" in features else []),
+                       *(["brightness"] if "brightness" in features else []),
+                       *(["color"] if "color" in features else []),
+                       *(["white"] if "colorTemperature" in features else []),
+                       *(["temperature"] if "setTargetSetpoint" in features.get("thermostat", ()) else []),
+                       *(["mode"] if "setThermostatMode" in features.get("thermostat", ()) else [])]
+            card["abilities"] += [ability for ability in offered if ability not in card["abilities"]]
+        return list(cards.values())
+
     async def operate(self, name: str, operation: str) -> str:
         """Any operation without a value the device announces (lock, unlock, a toggle...), sent by its own name."""
         devices = await self._find(name)

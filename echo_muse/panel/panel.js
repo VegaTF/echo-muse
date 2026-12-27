@@ -26,6 +26,7 @@ function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
     if (key === 'class') node.className = value;
+    else if (key === 'vars') for (const [name, css] of Object.entries(value)) node.style.setProperty(name, css);
     else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
     else node.setAttribute(key, value);
   }
@@ -240,8 +241,10 @@ async function refresh() {
   try {
     const status = await api('/api/status');
     $('signin').hidden = true;
+    const first = $('panel').hidden;
     $('panel').hidden = false;
     draw(status);
+    if (first && status.amazon) loadDevices();
   } catch (error) {
     if (!$('panel').hidden) toast(error.message);
     if (!$('signin').hidden) return;
@@ -288,23 +291,108 @@ document.addEventListener('click', (event) => {
   act(target.dataset.action, {}, target);
 });
 
-$('load-devices').addEventListener('click', async (event) => {
-  const trigger = event.currentTarget;
+// --- Casa: one square per device, its controls in a sheet underneath -------------------------------
+
+const ICONS = { LIGHT: 'i-light', THERMOSTAT: 'i-air', AIR_CONDITIONER: 'i-air', FAN: 'i-air', SMARTPLUG: 'i-plug', SWITCH: 'i-plug' };
+// The colour names Home.color knows, drawn as they look
+const COLOURS = [['rojo', '#ff5a4f'], ['naranja', '#ff9a3c'], ['amarillo', '#ffd84a'], ['verde', '#5fd38d'],
+  ['cian', '#4fd1d9'], ['azul', '#4f8fd6'], ['morado', '#a06cf0'], ['rosa', '#ff7ab8']];
+const WHITES = [['blanco cálido', '#ffd9a0'], ['blanco', '#fff4e0'], ['blanco frío', '#e6f0ff']];
+const TEMPERATURES = [20, 21, 22, 23, 24, 25, 26];
+const MODES = [['frío', 'Frío'], ['calor', 'Calor'], ['automático', 'Auto'], ['eco', 'Eco']];
+let openCard = null;
+
+function icon(id) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#${id}`);
+  svg.append(use);
+  return svg;
+}
+
+function control(request, label, props = {}) {
+  return el('button', { type: 'button', ...props,
+    onclick: (event) => act('home', { request }, event.currentTarget) }, label);
+}
+
+function sheetLine(label, ...controls) {
+  return el('div', { class: 'sheet-line' }, el('span', {}, label), el('div', { class: 'sheet-controls' }, ...controls));
+}
+
+function drawSheet(card) {
+  const sheet = $('device-sheet');
+  const has = (ability) => card.abilities.includes(ability);
+  const lines = [];
+  if (has('power')) {
+    lines.push(sheetLine('Encendido', el('div', { class: 'seg' },
+      control({ action: 'off', name: card.name }, 'Apagar'), control({ action: 'on', name: card.name }, 'Encender'))));
+  }
+  if (has('brightness')) {
+    lines.push(sheetLine('Brillo', el('div', { class: 'seg' },
+      ...[10, 25, 50, 100].map((percent) => control({ action: 'brightness', name: card.name, value: percent }, `${percent} %`)))));
+  }
+  if (has('color') || has('white')) {
+    const swatches = [...WHITES, ...(has('color') ? COLOURS : [])].map(([colour, css]) =>
+      control({ action: 'color', name: card.name, value: colour }, '', { class: 'swatch', vars: { '--swatch': css },
+        'aria-label': colour, title: colour }));
+    lines.push(sheetLine('Color', el('div', { class: 'swatches' }, ...swatches)));
+  }
+  if (has('temperature')) {
+    lines.push(sheetLine('Temperatura', ...TEMPERATURES.map((degrees) =>
+      control({ action: 'temperature', name: card.name, value: degrees }, `${degrees}°`, { class: 'chip' }))));
+  }
+  if (has('mode')) {
+    lines.push(sheetLine('Modo', el('div', { class: 'seg' },
+      ...MODES.map(([mode, label]) => control({ action: 'mode', name: card.name, value: mode }, label)))));
+  }
+  if (!lines.length) {
+    lines.push(el('p', { class: 'lead' }, `Este aparato se maneja por voz: «Hey Muse, …» con lo que admita ${card.name}.`));
+  }
+  sheet.replaceChildren(el('h3', {}, card.name), ...lines);
+  sheet.hidden = false;
+}
+
+function drawDevices(cards, routines) {
+  const squares = cards.map((card) => {
+    const square = el('button', { type: 'button', class: 'sq', 'aria-expanded': String(openCard === card.name),
+      'aria-controls': 'device-sheet' },
+      icon(ICONS[card.category] || 'i-device'),
+      el('span', {}, el('strong', {}, card.name),
+         el('small', {}, `${card.kind.charAt(0).toUpperCase()}${card.kind.slice(1)}${card.count > 1 ? ` · ${card.count}` : ''}`)));
+    square.addEventListener('click', () => {
+      openCard = openCard === card.name ? null : card.name;
+      for (const other of $('devices').querySelectorAll('.sq:not(.routine)')) other.setAttribute('aria-expanded', 'false');
+      square.setAttribute('aria-expanded', String(openCard === card.name));
+      if (openCard) drawSheet(card); else $('device-sheet').hidden = true;
+    });
+    return square;
+  });
+  const launches = routines.map((routine) => el('button', { type: 'button', class: 'sq routine',
+    onclick: (event) => act('home', { request: { action: 'routine', name: routine } }, event.currentTarget) },
+    icon('i-routine'), el('span', {}, el('strong', {}, routine), el('small', {}, 'Rutina'))));
+  $('devices').replaceChildren(...(squares.length || launches.length ? squares
+    : [el('p', { class: 'lead' }, 'No hay aparatos en tu app de Alexa.')]));
+  $('routines').replaceChildren(...launches);
+  const stillThere = cards.find((card) => card.name === openCard);
+  if (stillThere) drawSheet(stillThere); else { openCard = null; $('device-sheet').hidden = true; }
+}
+
+async function loadDevices() {
+  const trigger = $('load-devices');
   trigger.disabled = true;
   try {
     const { devices, routines } = await api('/api/devices');
-    const items = [
-      ...devices.map((device) => el('li', {}, device)),
-      ...routines.map((routine) => el('li', {}, routine, el('span', { class: 'kind' }, 'Rutina'))),
-    ];
-    $('devices').replaceChildren(...(items.length ? items : [el('li', { class: 'empty' }, 'No hay aparatos en tu app de Alexa.')]));
-    trigger.textContent = 'Actualizar';
+    drawDevices(devices, routines);
   } catch (error) {
-    $('devices').replaceChildren(el('li', { class: 'empty' }, error.message));
+    $('devices').replaceChildren(el('p', { class: 'lead' }, error.message));
+    $('routines').replaceChildren();
   } finally {
     trigger.disabled = false;
   }
-});
+}
+$('load-devices').addEventListener('click', loadDevices);
 
 // --- Amazon -----------------------------------------------------------------------------------
 

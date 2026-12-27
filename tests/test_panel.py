@@ -1,3 +1,4 @@
+import asyncio
 import tempfile
 import unittest
 from datetime import datetime
@@ -72,3 +73,34 @@ class WhenTextTest(unittest.TestCase):
         self.assertEqual(when_text(datetime(2026, 12, 27, 13, 0).timestamp(), now), "hoy 13:00")
         self.assertEqual(when_text(datetime(2026, 12, 28, 7, 5).timestamp(), now), "mañana 07:05")
         self.assertEqual(when_text(datetime(2027, 1, 1, 7, 0).timestamp(), now), "vie 1/1 07:00")
+
+
+class HomeActionTest(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        test = self
+
+        class Home:
+            async def power(self, name, on):
+                test.calls.append(("power", name, on))
+                return f"{name} encendida"
+
+            async def color(self, name, color):
+                test.calls.append(("color", name, color))
+                return f"{name} en {color}"
+
+        directory = Path(tempfile.mkdtemp())
+        bridge = SimpleNamespace(settings=SimpleNamespace(state_dir=directory), home=Home())
+        self.panel = Panel(bridge, directory / "echo-muse.conf", directory)
+
+    def test_runs_a_control_of_a_card(self):
+        result = asyncio.run(self.panel.do("home", {"request": {"action": "on", "name": "Techo"}}))
+        self.assertEqual((result, self.calls), ("Techo encendida", [("power", "Techo", True)]))
+        asyncio.run(self.panel.do("home", {"request": {"action": "color", "name": "Techo", "value": "azul"}}))
+        self.assertEqual(self.calls[-1], ("color", "Techo", "azul"))
+
+    def test_only_the_controls_the_cards_have(self):
+        for request in ({"action": "list"}, {"action": "operate", "name": "Puerta", "value": "unlock"}, "on"):
+            with self.assertRaises(ValueError):
+                asyncio.run(self.panel.do("home", {"request": request}))
+        self.assertEqual(self.calls, [])

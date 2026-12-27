@@ -183,13 +183,57 @@ nav a[aria-current] { background: var(--steel-900); color: var(--white); }
 .items li:last-child { border-bottom: 1px solid var(--line); }
 .items .what { flex: 1; }
 .items .when { display: block; color: var(--muted); font-size: 0.875rem; }
-.items .empty, .tiles .empty, .log .empty { color: var(--muted); }
+.items .empty, .log .empty { color: var(--muted); }
 .notice .items li { border-color: rgb(255 176 0 / 0.25); }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 8px; }
-.tiles li { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
-.tiles .kind { display: block; color: var(--muted); font-size: 0.8125rem; }
-.tiles li.empty { grid-column: 1 / -1; border: 0; padding: 0; }
+/* Casa: one square per device, as a phone's home app; its controls open in a sheet underneath */
+.homes { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr)); gap: 10px; }
+.sq {
+  aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--ink-2);
+  text-align: left; cursor: pointer;
+  transition: border-color 180ms var(--ease), background 180ms var(--ease), transform 180ms var(--ease);
+}
+.sq:hover:not(:disabled) { border-color: var(--line-strong); }
+.sq:active:not(:disabled) { transform: scale(0.98); }
+.sq[aria-expanded='true'] { border-color: var(--steel-300); background: var(--steel-900); }
+.sq.routine { border-style: dashed; background: none; }
+.sq .icon { width: 30px; height: 30px; color: var(--steel-300); }
+.sq strong { display: block; font-stretch: 112%; font-weight: 650; font-size: 1.0625rem; letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.sq strong::first-letter, .device-sheet h3::first-letter { text-transform: uppercase; }
+.routines:not(:empty) { margin-top: 10px; }
+.sq small { color: var(--muted); font-size: 0.8125rem; }
+.icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+.device-sheet { display: grid; gap: 14px; margin-top: 12px; padding: 18px; border: 1px solid var(--line-strong); border-radius: 16px; }
+.device-sheet h3 { margin: 0; font-stretch: 112%; font-weight: 650; font-size: 1.125rem; }
+.sheet-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.sheet-line > span { color: var(--muted); font-size: 0.875rem; }
+.sheet-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; }
+.seg button {
+  min-height: 38px; padding: 0 14px; border: 0; background: none; cursor: pointer;
+  font-size: 0.875rem; font-weight: 600; color: var(--soft); font-variant-numeric: tabular-nums;
+  transition: background 180ms var(--ease), color 180ms var(--ease);
+}
+.seg button + button { border-left: 1px solid var(--line-strong); }
+.seg button:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); color: var(--white); }
+.seg button:disabled { background: var(--white); color: var(--ink); cursor: progress; }
+.chip {
+  min-width: 48px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px;
+  background: none; cursor: pointer; font-size: 0.875rem; font-weight: 600; color: var(--soft); font-variant-numeric: tabular-nums;
+  transition: background 180ms var(--ease), color 180ms var(--ease);
+}
+.chip:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); color: var(--white); }
+.chip:disabled { background: var(--white); color: var(--ink); cursor: progress; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch {
+  width: 30px; height: 30px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 1px solid rgb(255 255 255 / 0.25); background: var(--swatch);
+  transition: transform 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+.swatch:hover:not(:disabled) { transform: scale(1.1); }
+.swatch:disabled { box-shadow: 0 0 0 3px var(--ink-2), 0 0 0 5px var(--swatch); cursor: progress; }
 
 .field { display: grid; grid-template-columns: 1fr 13rem; gap: 8px 24px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .field.toggle { grid-template-columns: 1fr auto; }

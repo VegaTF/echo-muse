@@ -21,6 +21,7 @@ from pathlib import Path
 from aiohttp import web
 
 from . import conf_file
+from .control import run_home
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +90,8 @@ class RecentWarnings(logging.Handler):
             pass
 
 
+# What a card in Casa can send (see Home.cards); anything else stays with Muse and the voice.
+CARD_ACTIONS = {"on", "off", "brightness", "color", "temperature", "mode", "routine"}
 WEEKDAYS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 
@@ -282,11 +285,18 @@ class Panel:
             "warnings": list(reversed(self.warnings.records)),
         }
 
+    async def _home(self, request) -> str:
+        """A control of a card in Casa: the same path as `altavoz casa`, limited to what the cards offer
+        (no unlocking a door from a web page)."""
+        if not isinstance(request, dict) or request.get("action") not in CARD_ACTIONS:
+            raise ValueError("control no válido")
+        return await run_home(self.bridge.home, {key: str(request.get(key, "")) for key in ("action", "name", "value")})
+
     async def _devices(self, request):
         if not self._signed_in(request):
             return web.json_response({"error": "inicia sesión"}, status=401)
         try:
-            return web.json_response({"devices": await self.bridge.home.names(),
+            return web.json_response({"devices": await self.bridge.home.cards(),
                                       "routines": await self.bridge.home.routine_names()})
         except Exception as error:
             return web.json_response({"error": str(error) or "Alexa no responde"}, status=502)
@@ -330,6 +340,8 @@ class Panel:
             return await self._amazon(body)
         if action == "train":
             return await self._train()
+        if action == "home":
+            return await self._home(body.get("request"))
         if action == "restart":
             bridge.restart_when_idle()
             return "restarting"
