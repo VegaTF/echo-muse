@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import signal
 import time
 import wave
 from pathlib import Path
@@ -144,6 +145,7 @@ class Bridge:
         self.own_clips = OwnWakeClips(settings.state_dir / "wake-clips") if self.second is not None else None
         self._own_wake = False
         self._background: set[asyncio.Task] = set()
+        self._restarting: asyncio.Task | None = None
         self.activity = VoiceActivity()
         self.turn: Turn | None = None
         self.idle_segmenter = UtteranceSegmenter()
@@ -232,12 +234,36 @@ class Bridge:
     async def serve_forever(self) -> None:
         background = [asyncio.create_task(job) for job in (
             self.announcer.run(), self.announcer.watch_alarms(), self.control.serve(), self.phrases.get(FAILURE_PHRASE),
-            self._watch_health(), self._restore_echo_protocol(), self._watch_music())]
+            self._watch_health(), self._restore_echo_protocol(), self._watch_music(), self._serve_panel())]
         try:
             await self._keep_echo_link()
         finally:
             for task in background:
                 task.cancel()
+
+    async def _serve_panel(self) -> None:
+        if not self.settings.panel_port:
+            return
+        from .panel import Panel
+        try:
+            panel = Panel(self, self.settings.conf_file, Path(__file__).resolve().parents[1])
+            await panel.serve(self.settings.panel_host, self.settings.panel_port)
+        except OSError as error:  # the speaker works without it
+            log.warning("panel not started: %s", error)
+
+    def busy(self) -> bool:
+        pairing = self.pairing is not None and not self.pairing.done()
+        return self.turn_active() or self.announcer.ringing or not self.announcer.queue.empty() or pairing
+
+    def restart_when_idle(self) -> None:
+        """For a changed setting: systemd starts the bridge again at once (Restart=always), between calls."""
+        async def wait_then_exit():
+            while self.busy():
+                await asyncio.sleep(1)
+            log.info("restarting for the new settings")
+            os.kill(os.getpid(), signal.SIGTERM)
+        if self._restarting is None:
+            self._restarting = asyncio.get_running_loop().create_task(wait_then_exit())
 
     async def _keep_echo_link(self) -> None:
         while True:

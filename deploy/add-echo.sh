@@ -20,7 +20,9 @@ echo "account muse-$NAME"
 
 if [ ! -f "$CONF" ]; then
     # STATE_DIR is the service's own (/var/lib/echo-muse/NAME): a line here would override it
-    grep -v '^STATE_DIR=' "$ROOT/.env.example" > "$CONF"
+    grep -v -e '^STATE_DIR=' -e '^PANEL_PORT=' "$ROOT/.env.example" > "$CONF"
+    # Its own panel, on the next port after the ones taken
+    echo "PANEL_PORT=$((8780 + $(ls /etc/echo-muse/*.conf | wc -l) - 1))" >> "$CONF"
     chmod 600 "$CONF"
     echo "created $CONF: fill in ECHO_HOST and MUSE_VM_ID"
 fi
@@ -41,4 +43,5 @@ Next, for the Echo "$NAME":
        sudo MUSEGADGET_STATE_DIR=/var/lib/musegadget-$NAME MUSEGADGET_RUN_AS=muse-$NAME $VENV/bin/musegadget pair
   3. sudo systemctl restart musegadget@$NAME echo-muse@$NAME echo-muse-guard
 In Muse it shows as a device of its own: tell it there which room it is in.
+Its panel: http://<this server>:$(sed -n 's/^PANEL_PORT=//p' "$CONF")
 NEXT

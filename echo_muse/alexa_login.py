@@ -25,13 +25,11 @@ def state_dir() -> Path:
     return Path(value or "/var/lib/echo-muse")
 
 
-async def login(path) -> None:
+async def login(path, email: str, password: str, code: str) -> None:
+    """Also what the panel runs: the password goes to Amazon and nowhere else."""
     from aiohttp import ClientSession
     from aioamazondevices.api import AmazonEchoApi
     from aioamazondevices.structures import AmazonSaveDataConfig
-    email = input("Email de Amazon: ").strip()
-    password = getpass.getpass("Contraseña de Amazon (no se muestra): ")
-    code = input("Código de 6 cifras de tu app de autenticación: ").strip()
     work = path.parent / "alexa-cache"
     work.mkdir(mode=0o700, parents=True, exist_ok=True)
     async with ClientSession() as session:
@@ -41,13 +39,17 @@ async def login(path) -> None:
     temporary.write_text(json.dumps({"email": email, "login": data}))
     os.chmod(temporary, 0o600)
     temporary.replace(path)
-    print(f"Sesión guardada en {path}. Reinicia el puente: sudo systemctl restart echo-muse")
 
 
 def main() -> None:
     if os.geteuid() != 0:
         sys.exit("Ejecútalo con sudo: la sesión se guarda donde solo la lee el servicio.")
-    asyncio.run(login(state_dir() / "alexa-login.json"))
+    email = input("Email de Amazon: ").strip()
+    password = getpass.getpass("Contraseña de Amazon (no se muestra): ")
+    code = input("Código de 6 cifras (app de autenticación o SMS): ").strip()
+    path = state_dir() / "alexa-login.json"
+    asyncio.run(login(path, email, password, code))
+    print(f"Sesión guardada en {path}. El puente la usa en la siguiente orden de casa.")
 
 
 if __name__ == "__main__":

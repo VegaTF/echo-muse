@@ -256,15 +256,19 @@ class AlexaAccount:
         if response.status != 200:
             self._api = None  # log in again next time
             if response.status in (401, 403):
-                raise HomeError("la sesión de Amazon ha caducado: hay que entrar otra vez con sudo echo-muse-alexa-login")
+                raise HomeError("la sesión de Amazon ha caducado: hay que entrar otra vez desde el panel del altavoz")
             raise HomeError(f"Alexa no responde ahora mismo (error {response.status})")
         return json.loads(await response.text())
+
+    def forget(self) -> None:
+        """After a new login: the next request uses it."""
+        self._api, self._devices_at = None, 0.0
 
     async def _connect(self):
         if self._api is not None:
             return self._api
         if not self.login_file.exists():
-            raise HomeError("falta iniciar sesión en Amazon: sudo echo-muse-alexa-login")
+            raise HomeError("falta iniciar sesión en Amazon desde el panel del altavoz")
         from aiohttp import ClientSession
         from aioamazondevices.api import AmazonEchoApi
         from aioamazondevices.structures import AmazonSaveDataConfig

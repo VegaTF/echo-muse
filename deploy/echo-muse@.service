@@ -13,11 +13,12 @@ EnvironmentFile=/etc/echo-muse/%i.conf
 # Its own state, socket and Muse pairing; the Amazon login is the first Echo's, shared
 Environment=STATE_DIR=/var/lib/echo-muse/%i CONTROL_SOCKET=/run/echo-muse/%i.sock CONTROL_GROUP=muse-%i
 Environment=MUSEGADGET_STATE_DIR=/var/lib/musegadget-%i ALEXA_LOGIN=/var/lib/echo-muse/alexa-login.json
+Environment=CONF_FILE=/etc/echo-muse/%i.conf
 Restart=always
 RestartSec=3
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/var/lib/echo-muse /var/lib/musegadget-%i -@ROOT@/recordings
+ReadWritePaths=/var/lib/echo-muse /var/lib/musegadget-%i /etc/echo-muse -@ROOT@/recordings
 StateDirectory=echo-muse
 PrivateTmp=yes
 NoNewPrivileges=yes

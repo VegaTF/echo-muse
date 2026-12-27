@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>echo-muse</title>
+<link rel="stylesheet" href="/panel.css">
+<script src="/panel.js" defer></script>
+</head>
+<body>
+<main id="app">
+
+<section id="signin" class="signin" hidden>
+  <h1>echo-muse</h1>
+  <form id="signin-form">
+    <label for="password">Contraseña del panel</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit" class="primary">Entrar</button>
+    <p class="error" id="signin-error" role="alert"></p>
+  </form>
+  <p class="hint">La primera vez está en el servidor: <code>sudo cat /var/lib/echo-muse/panel-password</code></p>
+</section>
+
+<div id="panel" hidden>
+  <header class="top">
+    <h1>echo-muse <span id="echo-name"></span></h1>
+    <span class="version" id="version"></span>
+  </header>
+
+  <section aria-labelledby="h-status">
+    <h2 id="h-status">Estado</h2>
+    <dl class="rows" id="status"></dl>
+  </section>
+
+  <section aria-labelledby="h-notices" id="notices-section" hidden>
+    <h2 id="h-notices">Avisos pendientes</h2>
+    <p class="note">Te los dice la próxima vez que llames al altavoz. Mientras, el anillo respira en ámbar.</p>
+    <ul class="list" id="notices"></ul>
+    <button type="button" data-action="clear_notices">Darlos por oídos</button>
+  </section>
+
+  <section aria-labelledby="h-agenda">
+    <h2 id="h-agenda">Agenda</h2>
+    <ul class="list" id="agenda"></ul>
+    <p class="note">Se pide por voz: «recuérdame a las cinco sacar la basura», «apaga el aire en una hora».</p>
+  </section>
+
+  <section aria-labelledby="h-home">
+    <h2 id="h-home">Casa</h2>
+    <p class="note">Los aparatos y rutinas de tu app de Alexa. Lo que añadas allí aparece aquí solo.</p>
+    <ul class="list" id="devices"></ul>
+    <button type="button" id="load-devices">Ver aparatos</button>
+  </section>
+
+  <section aria-labelledby="h-wake">
+    <h2 id="h-wake">Palabra de activación</h2>
+    <form id="wake-form" class="form">
+      <div class="field toggle">
+        <input type="checkbox" id="SECOND_WAKE_MODEL" name="SECOND_WAKE_MODEL">
+        <label for="SECOND_WAKE_MODEL">«Oye mius» además de «Hey Muse»</label>
+      </div>
+      <div class="field toggle">
+        <input type="checkbox" id="WAKE_VERIFIER" name="WAKE_VERIFIER">
+        <label for="WAKE_VERIFIER">Solo con mi voz <span class="sub">evita que la tele o la radio lo despierten</span></label>
+      </div>
+      <div class="field">
+        <label for="WAKE_SENSITIVITY">Sensibilidad de «Hey Muse»</label>
+        <select id="WAKE_SENSITIVITY" name="WAKE_SENSITIVITY">
+          <option value="low">Baja</option>
+          <option value="default">Normal</option>
+          <option value="high">Alta</option>
+        </select>
+      </div>
+      <p class="note" id="clips"></p>
+      <div class="actions">
+        <button type="submit" class="primary">Guardar</button>
+        <button type="button" data-action="train" id="train">Reentrenar con lo grabado</button>
+      </div>
+    </form>
+  </section>
+
+  <section aria-labelledby="h-settings">
+    <h2 id="h-settings">Ajustes</h2>
+    <form id="settings-form" class="form">
+      <div class="field">
+        <label for="QUIET_HOURS">Horas de silencio <span class="sub">sin avisos hablados; alarmas sí</span></label>
+        <input id="QUIET_HOURS" name="QUIET_HOURS" placeholder="23:00-08:00" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label for="FOLLOW_UP_SECONDS">Espera tras una respuesta <span class="sub">segundos para seguir hablando</span></label>
+        <input id="FOLLOW_UP_SECONDS" name="FOLLOW_UP_SECONDS" type="number" min="2" max="30">
+      </div>
+      <div class="field">
+        <label for="CONVERSATION_SECONDS">Espera en modo conversación <span class="sub">segundos</span></label>
+        <input id="CONVERSATION_SECONDS" name="CONVERSATION_SECONDS" type="number" min="5" max="120">
+      </div>
+      <div class="field">
+        <label for="PRESENCE_HOSTS">Móviles de casa <span class="sub">nombre o IP, separados por comas: sin ninguno en casa, no habla solo</span></label>
+        <input id="PRESENCE_HOSTS" name="PRESENCE_HOSTS" placeholder="movil-jorge.lan" autocomplete="off">
+      </div>
+      <div class="field toggle">
+        <input type="checkbox" id="SAVE_FALSE_WAKES" name="SAVE_FALSE_WAKES">
+        <label for="SAVE_FALSE_WAKES">Guardar las falsas activaciones <span class="sub">para entrenar mejor</span></label>
+      </div>
+      <div class="actions">
+        <button type="submit" class="primary">Guardar</button>
+      </div>
+    </form>
+  </section>
+
+  <section aria-labelledby="h-music">
+    <h2 id="h-music">Música</h2>
+    <p class="note">El móvil suena en el Echo por Bluetooth y lo controlas por voz («para», «siguiente»). Spotify, Apple Music o
+      Deezer directos en el Echo: <a href="https://github.com/VegaTF/echo-muse/blob/main/docs/musica.md">con Music Assistant</a>.</p>
+    <button type="button" data-action="pair">Emparejar un móvil</button>
+  </section>
+
+  <section aria-labelledby="h-log">
+    <h2 id="h-log">Lo último que falló</h2>
+    <ul class="list log" id="warnings"></ul>
+  </section>
+
+  <footer class="bottom">
+    <button type="button" data-action="restart">Reiniciar el puente</button>
+    <button type="button" id="signout">Salir</button>
+  </footer>
+</div>
+
+<dialog id="amazon">
+  <form id="amazon-form" method="dialog" class="form">
+    <h2>Cuenta de Amazon</h2>
+    <p class="note">Para usar los aparatos de tu app de Alexa. La contraseña va a Amazon y no se guarda: solo queda la sesión.</p>
+    <div class="field"><label for="amazon-email">Correo</label>
+      <input id="amazon-email" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="amazon-password">Contraseña</label>
+      <input id="amazon-password" type="password" autocomplete="current-password" required></div>
+    <div class="field"><label for="amazon-code">Código de 6 cifras <span class="sub">app de autenticación o SMS</span></label>
+      <input id="amazon-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></div>
+    <p class="error" id="amazon-error" role="alert"></p>
+    <div class="actions">
+      <button type="submit" class="primary" value="send">Entrar</button>
+      <button type="button" id="amazon-cancel">Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+</main>
+</body>
+</html>

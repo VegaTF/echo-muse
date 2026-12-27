@@ -20,6 +20,9 @@ class Settings:
     state_dir: Path = Path("/var/lib/echo-muse")
     echo_adb: str = ""
     control_socket: Path = Path("/run/echo-muse/control.sock")
+    panel_port: int = 8780  # 0: no panel
+    panel_host: str = "0.0.0.0"
+    conf_file: Path = Path("/etc/echo-muse/echo-muse.conf")  # what the panel changes
     alexa_login: Path | None = None  # one Amazon login for every Echo; STATE_DIR/alexa-login.json when unset
     save_false_wakes: bool = False
     notify_command: str = ""
@@ -54,6 +57,9 @@ def load_settings() -> Settings:
         state_dir=Path(os.environ.get("STATE_DIR", "/var/lib/echo-muse")),
         control_socket=Path(os.environ.get("CONTROL_SOCKET", "/run/echo-muse/control.sock")),
         alexa_login=_optional_path("ALEXA_LOGIN"),
+        panel_port=int(os.environ.get("PANEL_PORT") or 8780),
+        panel_host=os.environ.get("PANEL_HOST") or "0.0.0.0",
+        conf_file=Path(os.environ.get("CONF_FILE") or "/etc/echo-muse/echo-muse.conf"),
         echo_adb=os.environ.get("ECHO_ADB") or f"{echo_host}:5555",
         notify_command=os.environ.get("NOTIFY_COMMAND", ""),
         save_false_wakes=os.environ.get("SAVE_FALSE_WAKES", "0").lower() in ("1", "true", "yes"),

@@ -166,9 +166,7 @@ class Control:
         if command == "pair":
             return {"result": self.bridge.start_pairing()}
         if command == "status":
-            pairing = self.bridge.pairing is not None and not self.bridge.pairing.done()
-            busy = self.bridge.turn_active() or announcer.ringing or not announcer.queue.empty() or pairing
-            return {"result": "busy" if busy else "idle"}
+            return {"result": "busy" if self.bridge.busy() else "idle"}
         raise ValueError(f"unknown command {command!r}")
 
 

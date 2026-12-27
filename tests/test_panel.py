@@ -1,0 +1,65 @@
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from echo_muse.panel import LOGIN_TRIES, Panel, Sessions
+
+
+class SessionsTest(unittest.TestCase):
+    def test_a_cookie_is_good_until_it_expires_or_the_password_changes(self):
+        sessions = Sessions("secreto", b"k" * 32)
+        cookie = sessions.issue(now=1000)
+        self.assertTrue(sessions.valid(cookie, now=2000))
+        self.assertFalse(sessions.valid(cookie, now=1000 + 31 * 86400))
+        self.assertFalse(Sessions("otra", b"k" * 32).valid(cookie, now=2000))
+        self.assertFalse(sessions.valid(cookie[:-1] + "0", now=2000))
+        self.assertFalse(sessions.valid(None, now=2000))
+
+    def test_too_many_wrong_passwords_wait(self):
+        sessions = Sessions("secreto", b"k" * 32)
+        for _ in range(LOGIN_TRIES):
+            self.assertFalse(sessions.check_password("10.0.0.9", "mal", now=100))
+        self.assertTrue(sessions.blocked("10.0.0.9", now=110))
+        self.assertFalse(sessions.blocked("10.0.0.8", now=110))
+        self.assertFalse(sessions.blocked("10.0.0.9", now=100 + 301))
+
+
+class SettingsTest(unittest.TestCase):
+    def setUp(self):
+        directory = Path(tempfile.mkdtemp())
+        self.conf = directory / "echo-muse.conf"
+        self.conf.write_text("ECHO_HOST=echo.lan\nQUIET_HOURS=23:00-08:00\n#WAKE_VERIFIER=/v.pkl\n")
+        self.restarts = []
+        bridge = SimpleNamespace(settings=SimpleNamespace(state_dir=directory, follow_up_seconds=5.0),
+                                 restart_when_idle=lambda: self.restarts.append(1))
+        self.panel = Panel(bridge, self.conf, directory)
+
+    def test_saves_checked_values_and_restarts(self):
+        self.panel._save_settings({"QUIET_HOURS": "22:30-07:00", "FOLLOW_UP_SECONDS": "8"}, {"WAKE_VERIFIER": True})
+        text = self.conf.read_text()
+        self.assertIn("QUIET_HOURS=22:30-07:00", text)
+        self.assertIn("\nWAKE_VERIFIER=/v.pkl", text)
+        self.assertEqual(self.restarts, [1])
+
+    def test_the_same_values_change_nothing(self):
+        result = self.panel._save_settings({"QUIET_HOURS": "23:00-08:00", "FOLLOW_UP_SECONDS": "5"}, {})
+        self.assertEqual((result, self.restarts), ("nothing changed", []))
+        self.assertNotIn("FOLLOW_UP_SECONDS", self.conf.read_text())
+
+    def test_refuses_what_is_not_its_own_or_not_valid(self):
+        for settings in ({"ECHO_HOST": "evil"}, {"QUIET_HOURS": "a las diez"}, {"FOLLOW_UP_SECONDS": "999"},
+                         {"PRESENCE_HOSTS": "uno; rm -rf"}, {"WAKE_SENSITIVITY": "max"}):
+            with self.assertRaises(ValueError):
+                self.panel._save_settings(settings, {})
+        with self.assertRaises(ValueError):
+            self.panel._save_settings({}, {"SECOND_WAKE_MODEL": True})  # nothing to switch on
+        self.assertEqual(self.restarts, [])
+
+    def test_a_value_with_a_line_break_cannot_add_a_setting(self):
+        with self.assertRaises(ValueError):
+            self.panel._save_settings({"QUIET_HOURS": "22:00-07:00\nECHO_ADB=evil:5555"}, {})
+
+
+if __name__ == "__main__":
+    unittest.main()

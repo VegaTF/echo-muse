@@ -64,6 +64,7 @@ class EchoWeb:
         self._secret: bytes | None = None
         self._key: bytes | None = None
         self._last_counter = 0
+        self.approved: bool | None = None  # unknown until the first signed request
 
     def _our_secret(self) -> bytes:
         if self._secret is None:
@@ -108,6 +109,7 @@ class EchoWeb:
         status, headers, answer = await self._fetch(method, path, body, {
             "X-HM-Pub": public_key(self._our_secret()).hex(), "X-HM-Ctr": counter,
             "X-HM-Mac": request_mac(key, method, path, counter, body)})
+        self.approved = status != 401
         if status == 401:
             raise EchoWebError("not approved on the Echo: run `altavoz anillo` and press its action button")
         if status != 200:

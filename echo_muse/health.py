@@ -59,6 +59,12 @@ class Health:
     def muse_failed(self) -> None:
         self._muse_failures += 1
 
+    def status(self, now: float) -> dict:
+        """For the panel: whether the Echo and Muse answer now, and for how long the Echo has not."""
+        down = self._echo_down_since
+        return {"echo": down is None, "echo_down_minutes": 0 if down is None else int((now - down) // 60),
+                "muse": self._muse_failures == 0, "muse_failures": self._muse_failures}
+
     async def check(self, now: float) -> None:
         down = self._echo_down_since
         if down is not None and not self._echo_reported and now - down >= self._echo_grace:
