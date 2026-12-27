@@ -24,6 +24,15 @@ JOINING_WORDS = {"el", "la", "un", "una", "a", "de"}
 LEAD_IN_SECONDS = 1.0
 LEAD_IN_GAP_SECONDS = 0.2  # the command's own first sound, which its word times leave out
 LEAD_IN_LIMIT_SECONDS = 0.4
+# A verb heard alone that usually has more after it ("baja la luz", "sube la persiana" came out as "baja", "sube"):
+# any voice after it in the same phrase, even quieter, means it was the start of a request. Only for these: a loud
+# TV behind "gracias" would look the same.
+OPENING_VERBS = {"sube", "baja", "sigue", "salta", "cancela"}
+AFTER_VERB_DB = 20.0
+AFTER_VERB_GAP_SECONDS = 0.1
+AFTER_VERB_LIMIT_SECONDS = 0.1
+ABOVE_WHAT_CAME_BEFORE = 2.0  # and louder than the second before the verb: a TV behind it is there before as well
+WHAT_CAME_BEFORE_PERCENTILE = 0.8
 AS_LOUD_DB = 10.0
 # ...and above the room's steady sound (music, a fan), which is no request: its level is the quieter part of the
 # seconds before, as a request has pauses between its words.
@@ -62,8 +71,9 @@ class CommandRecognizer:
         return CommandStream(recognizer, lenient)
 
 
-def ends_a_longer_phrase(result: dict, levels) -> bool:
-    """Voice about as loud as the command's own just before it: the end of a request forced into a command."""
+def part_of_a_longer_phrase(result: dict, levels) -> bool:
+    """Voice about as loud as the command's own just before it, or any after a verb that opens a request: a request
+    forced into a command."""
     words = [word for word in result.get("result", []) if word["word"] != "[unk]"]
     if not words:
         return False
@@ -73,10 +83,22 @@ def ends_a_longer_phrase(result: dict, levels) -> bool:
         return False
     before = sorted(loudness for at, seconds, loudness in levels if start - BACKGROUND_SECONDS <= at < start)
     background = before[int(len(before) * BACKGROUND_PERCENTILE)] if before else 0.0
-    voice = max(max(own) * 10 ** (-AS_LOUD_DB / 20), background * ABOVE_BACKGROUND)
+    above_background = background * ABOVE_BACKGROUND
+    voice = max(max(own) * 10 ** (-AS_LOUD_DB / 20), above_background)
     lead_in = sum(seconds for at, seconds, loudness in levels
                   if start - LEAD_IN_SECONDS <= at <= start - LEAD_IN_GAP_SECONDS and loudness >= voice)
-    return lead_in > LEAD_IN_LIMIT_SECONDS
+    if lead_in > LEAD_IN_LIMIT_SECONDS:
+        return True
+    if len(words) > 1 or words[0]["word"] not in OPENING_VERBS:
+        return False
+    lead = sorted(loudness for at, seconds, loudness in levels
+                  if start - LEAD_IN_SECONDS <= at <= start - LEAD_IN_GAP_SECONDS)
+    came_before = lead[min(len(lead) - 1, int(len(lead) * WHAT_CAME_BEFORE_PERCENTILE))] if lead else 0.0
+    any_voice = max(max(own) * 10 ** (-AFTER_VERB_DB / 20), above_background,
+                    came_before * ABOVE_WHAT_CAME_BEFORE)
+    after = sum(seconds for at, seconds, loudness in levels
+                if at >= end + AFTER_VERB_GAP_SECONDS and loudness >= any_voice)
+    return after > AFTER_VERB_LIMIT_SECONDS
 
 
 def sure_words(result: dict, lenient: bool = False, alone: bool = False) -> str:
@@ -117,8 +139,8 @@ class CommandStream:
         if not self._recognizer.AcceptWaveform(pcm16k):
             return None
         result = json.loads(self._recognizer.Result())
-        if alone and ends_a_longer_phrase(result, self._levels):
-            log.debug("%r ended a longer request: left to Muse", result.get("text", ""))
+        if alone and part_of_a_longer_phrase(result, self._levels):
+            log.debug("%r was part of a longer request: left to Muse", result.get("text", ""))
             return ""
         sure = sure_words(result, self._lenient, alone)
         if not sure and result.get("result"):

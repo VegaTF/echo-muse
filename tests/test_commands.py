@@ -65,6 +65,25 @@ class LongerPhraseTest(unittest.TestCase):
         # "tres minutos para el té": as loud right before "párate" as "párate" itself
         self.assertEqual(self.heard([(80, 1.0), (5000, 1.4), (5000, 0.6), (80, 0.6)], [("párate", 2.4, 3.0)]), "")
 
+    def test_a_verb_that_opens_a_request_is_left_to_muse(self):
+        # "baja la luz": Vosk keeps only "baja"; "la luz" comes after it, quieter
+        self.assertEqual(self.heard([(80, 1.0), (5000, 0.3), (1200, 0.5), (80, 0.5)], [("baja", 1.0, 1.3)]), "")
+        self.assertEqual(self.heard([(80, 1.0), (5000, 0.3), (80, 0.8)], [("baja", 1.0, 1.3)]), "baja")
+
+    def test_a_verb_with_a_tv_behind_it_counts(self):
+        # the TV is there before the verb as well as after it
+        tv = [(1200, 0.2), (80, 0.1)] * 10
+        self.assertEqual(self.heard(tv + [(5000, 0.3)] + tv[:4], [("baja", 3.0, 3.3)]), "baja")
+
+    def test_quiet_sounds_after_a_verb_are_no_request(self):
+        # above the room's background but far below the verb: a chair, a step
+        self.assertEqual(self.heard([(80, 1.0), (5000, 0.3), (300, 0.5), (80, 0.3)], [("baja", 1.0, 1.3)]), "baja")
+
+    def test_a_whole_command_with_voice_after_it_counts(self):
+        # a loud TV behind "gracias": only verbs that open a request are judged by what follows
+        self.assertEqual(self.heard([(80, 1.0), (5000, 0.4), (1200, 0.5), (80, 0.3)], [("gracias", 1.0, 1.4)]),
+                         "gracias")
+
     def test_a_command_after_a_pause_counts(self):
         self.assertEqual(self.heard([(80, 1.0), (5000, 0.6), (80, 0.6)], [("párate", 1.0, 1.6)]), "párate")
 

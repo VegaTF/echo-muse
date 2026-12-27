@@ -24,6 +24,7 @@
 - Peticiones que acaban en una palabra de orden («pon un temporizador… para el té») van a Muse y no cortan la
   llamada; con una tele de fondo las órdenes siguen funcionando.
 - «Sube el volumen» funciona siempre, también cuando el reconocedor duda del «el».
+- «Baja la persiana» o «sube a la terraza» van a Muse; antes cambiaban el volumen.
 - «Para» pausa la música aunque Muse ya esté preparando su respuesta.
 - Lo que Muse anuncia antes de actuar («voy a activar el temporizador…») no se oye ni a medias.
 - README con lo que está probado y lo que no.

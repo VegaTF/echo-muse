@@ -639,6 +639,19 @@ async def commands_heard_over_a_tv(s: Scenario) -> None:
     s.check(changes == [2], f"volume changes {changes}")
 
 
+async def lowering_the_blinds_is_not_the_volume(s: Scenario) -> None:
+    """"Baja la persiana": the closed vocabulary hears "baja", but more follows it: Muse lowers the blinds, the
+    volume stays as it was."""
+    changes = []
+    async def record(steps):
+        changes.append(steps)
+    s.bridge.change_volume = record
+    await s.wake("Baja la persiana")
+    await s.until_closed(12)
+    s.check(changes == [], f"the volume should stay, volume changes {changes}")
+    s.check(s.muse.calls and s.muse.calls[0].turns, "Muse should get the request")
+
+
 async def wake_word_mid_sentence_is_ignored(s: Scenario) -> None:
     await s.say("Y entonces le dije a mi hermano que el lunes sin falta oye")  # the detector fires at its end
     s.bridge.detector.armed = True
@@ -911,6 +924,7 @@ SCENARIOS = {
                                              action_in_conversation_keeps_talking),
     "commands_heard_in_a_noisy_room": ([Reply("Vale.")], commands_heard_in_a_noisy_room),
     "commands_heard_over_a_tv": ([Reply("Vale.")], commands_heard_over_a_tv),
+    "lowering_the_blinds_is_not_the_volume": ([Reply("Vale.")], lowering_the_blinds_is_not_the_volume),
     "wake_word_mid_sentence_is_ignored": ([Reply("Las cinco.")], wake_word_mid_sentence_is_ignored),
     "wake_word_said_twice_over_a_tv": ([Reply("Dime.")], wake_word_said_twice_over_a_tv),
     "false_wake_is_kept_for_training": ([Reply("Las cinco.")], false_wake_is_kept_for_training),
