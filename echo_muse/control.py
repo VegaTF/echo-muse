@@ -97,6 +97,8 @@ def same_action(request: dict) -> tuple | None:
     if command == "volume":
         steps = int(request.get("steps", 0))
         return ("volume", 1 if steps > 0 else -1) if steps else None
+    if command == "home" and request.get("action") in ("on", "off") and not request.get("when"):
+        return ("home",)  # by any name: Muse may have misheard it («villano»), and one switch was asked for
     if command == "music" and request.get("action") in MUSIC_BUTTONS:
         action = request["action"]
         return ("music", "pause" if action == "stop" else action)

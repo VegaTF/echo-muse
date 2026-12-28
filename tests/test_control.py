@@ -300,5 +300,12 @@ class SameActionTest(unittest.TestCase):
         self.assertEqual(same_action({"command": "music", "action": "resume"}), ("music", "resume"))
         self.assertIsNone(same_action({"command": "music", "action": "play", "query": "jazz"}))
 
+    def test_any_switch_is_the_speakers_switch(self):
+        # Muse may have misheard the name («villano»): one switch was asked for, and the speaker did it
+        self.assertEqual(same_action({"command": "home", "action": "on", "name": "villano"}), ("home",))
+        self.assertEqual(same_action({"command": "home", "action": "off", "name": "Bombilla"}), ("home",))
+        self.assertIsNone(same_action({"command": "home", "action": "on", "name": "Bombilla", "when": "mañana"}))
+        self.assertIsNone(same_action({"command": "home", "action": "color", "name": "Bombilla", "value": "azul"}))
+
     def test_other_commands_are_never_the_speakers(self):
         self.assertIsNone(same_action({"command": "timer", "duration": "3 minutos"}))

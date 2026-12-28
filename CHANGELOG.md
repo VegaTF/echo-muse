@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- "Enciende la bombilla", "apaga el techo": dicho así, suelto, el altavoz lo hace por sí mismo con los nombres de
+  tus aparatos en Alexa, al momento y sin depender de que Muse entienda el nombre. Si el aparato no responde, lo
+  dice. Lo demás ("enciende la bombilla mañana", colores, brillo) sigue siendo de Muse.
+
 ## 0.2.0 (27/12/2026)
 
 - Instalación con un asistente de terminal: un mensaje y el asistente monta todo, parándose solo en lo que necesita

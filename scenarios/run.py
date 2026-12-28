@@ -14,7 +14,7 @@ from echo_muse.bridge import Bridge
 from echo_muse.config import PROJECT_ROOT, Settings
 from echo_muse.false_wakes import FalseWakeLog
 
-from .harness import FakeDetector, FakeEcho, FakeMuse, Reply, speech_clip
+from .harness import FakeAlexa, FakeDetector, FakeEcho, FakeMuse, Reply, speech_clip
 
 FOLLOW_UP = 5.0
 CONVERSATION = 15.0
@@ -35,6 +35,7 @@ class Scenario:
                             control_socket=self.tmp / "control.sock", panel_port=0)  # never the live panel's port
         self.bridge = Bridge(settings, self.muse)
         self.bridge.detector = FakeDetector()
+        self.alexa = self.bridge.home.alexa = FakeAlexa()
         self.muse.act = self.control
         self.task = asyncio.create_task(self.bridge.serve_forever())
         await asyncio.sleep(1.5)  # connected, background learnt
@@ -504,6 +505,61 @@ async def action_needs_no_answer(s: Scenario) -> None:
     s.check(closed is not None and closed < 5, f"the call should close once the action is done, closed at {closed}")
     s.check(len(s.echo.played) == 1 and 0.3 < s.echo.played[0] < 1.5,
             f"only the speaker's short \"Vale\" should play, playbacks {s.echo.played}")
+    log = [kind for _, kind, _ in s.echo.log]
+    s.check(log[-1:] == ["error"] and s.echo.state == "idle", f"the turn should end cleanly, got {log[-4:]}")
+
+
+async def light_by_voice(s: Scenario) -> None:
+    """«Enciende la bombilla»: the speaker switches it itself, by the name it knows from Alexa, and says "Vale";
+    Muse, which may have heard something else («villano»), finishes unheard, and its own switch is not sent again."""
+    await s.wake("Enciende la bombilla")
+    closed = await s.until_closed(10)
+    s.check(closed is not None and closed < 5, f"the call should close once it is switched, closed at {closed}")
+    await asyncio.sleep(6)  # Muse's own tool arrives late
+    s.check(s.alexa.sent == [("Bombilla", "turnOn")], f"switched once, sent {s.alexa.sent}")
+    s.check(len(s.echo.played) == 1 and 0.3 < s.echo.played[0] < 1.5,
+            f"only the speaker's \"Vale\" should play, playbacks {s.echo.played}")
+    log = [kind for _, kind, _ in s.echo.log]
+    s.check(log[-1:] == ["error"] and s.echo.state == "idle", f"the turn should end cleanly, got {log[-4:]}")
+    call = s.muse.calls[0]
+    s.check(call.ended and not call.cut_while_working, "Muse's call should end only once Muse is done")
+
+
+async def light_by_muse_first_is_enough(s: Scenario) -> None:
+    """Muse switches the bulb before the speaker gets to it: switched once."""
+    await s.wake("Enciende la bombilla")
+    await s.until_closed(10)
+    await asyncio.sleep(4)
+    s.check(s.alexa.sent == [("Bombilla", "turnOn")], f"switched once, sent {s.alexa.sent}")
+
+
+async def light_muse_misheard_tells_nothing(s: Scenario) -> None:
+    """Muse took the bulb's name for «villano» and its switch fails: the speaker switched it, so no "could not do
+    what you asked" waits for the next call."""
+    await s.wake("Enciende la bombilla")
+    await s.until_closed(10)
+    await asyncio.sleep(6)
+    s.check(s.alexa.sent == [("Bombilla", "turnOn")], f"switched once, sent {s.alexa.sent}")
+    s.check(not s.bridge.notices, f"nothing should be told later, notices {s.bridge.notices}")
+
+
+async def light_alexa_slow_still_ends(s: Scenario) -> None:
+    """Alexa does not answer: the turn ends in a few seconds with the reason, and the speaker can be called again."""
+    s.alexa.seconds = 60
+    await s.wake("Enciende la bombilla")
+    closed = await s.until_closed(15)
+    s.check(closed is not None and closed < 12, f"the turn should end soon, closed at {closed}")
+    s.check(s.echo.played and s.echo.played[0] > 2.0, f"the reason should be said, playbacks {s.echo.played}")
+
+
+async def light_unreachable_says_so(s: Scenario) -> None:
+    """The bulb is unplugged: the speaker says what Alexa found, not "Vale"."""
+    s.alexa.reachable = False
+    await s.wake("Apaga la bombilla")
+    closed = await s.until_closed(15)
+    s.check(s.alexa.sent == [("Bombilla", "turnOff")], f"tried once, sent {s.alexa.sent}")
+    s.check(closed is not None and s.echo.played and s.echo.played[0] > 2.0,
+            f"the reason should be said instead of the closing chime, playbacks {s.echo.played}")
     log = [kind for _, kind, _ in s.echo.log]
     s.check(log[-1:] == ["error"] and s.echo.state == "idle", f"the turn should end cleanly, got {log[-4:]}")
 
@@ -984,6 +1040,18 @@ SCENARIOS = {
     "other_music_requests_pass_while_muse_finishes": (
         [Reply("¿El qué?", hears_after=0.3, starts_after=0.1, then=4.0)],
         other_music_requests_pass_while_muse_finishes),
+    "light_by_voice": (
+        [Reply("Hecho.", hears_after=0.3, starts_after=4.0,
+               action={"command": "home", "action": "on", "name": "Bombilla"})], light_by_voice),
+    "light_by_muse_first_is_enough": (
+        [Reply("Hecho.", hears_after=0.1, starts_after=0.1,
+               action={"command": "home", "action": "on", "name": "Bombilla"})], light_by_muse_first_is_enough),
+    "light_muse_misheard_tells_nothing": (
+        [Reply("No encuentro villano.", hears_after=0.3, starts_after=4.0,
+               action={"command": "home", "action": "on", "name": "villano"})], light_muse_misheard_tells_nothing),
+    "light_alexa_slow_still_ends": ([Reply("Hecho.", hears_after=0.3, starts_after=3.0)], light_alexa_slow_still_ends),
+    "light_unreachable_says_so": ([Reply("No he podido.", hears_after=0.3, starts_after=3.0)],
+                                  light_unreachable_says_so),
     "action_needs_no_answer": ([Reply("Hecho, lo he bajado.", action={"command": "volume", "steps": -2})],
                                action_needs_no_answer),
     "muse_finishes_after_vale_in_its_call": ([Reply("Hecho, la he encendido.", seconds=3.0, then=3.0,

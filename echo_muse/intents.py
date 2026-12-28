@@ -3,6 +3,8 @@ import re
 import unicodedata
 from enum import Enum
 
+from .home import plain
+
 
 class Intent(Enum):
     NONE = "none"
@@ -83,6 +85,36 @@ def classify(text: str) -> Intent:
     if len(words) > 1 and words <= GOODBYE_WORDS and words & GOODBYE_KEYWORDS:
         return Intent.GOODBYE
     return Intent.NONE
+
+
+# --- the lights and plugs of the Alexa account ---------------------------------------------------
+
+# «Enciende la bombilla»: said that short, Muse's own speech recognition sometimes misses the name («villano»); the
+# speaker knows the names, so it does these itself. Anything more («la luz del techo», «en una hora», a colour) is
+# Muse's: each word added to the speaker's vocabulary makes it less sure of the others («ya está», «nada más»).
+POWER_VERBS = {"enciende": True, "prende": True, "apaga": False}
+ARTICLES = {"el", "la"}
+JOINING = {"de", "del", "la", "las", "el", "los", "y", "en", "a", "al", "con"}
+
+
+def speaker_says(names: list[str]) -> list[str]:
+    """The names the speaker handles itself: words alone. «Lámpara 2» would become «lampara», another device's
+    name, and «Luz de la entrada» would bring «de» and «la» into its vocabulary."""
+    return [name for name in names
+            if re.fullmatch(r"[a-z ]+", plain(name)) and not set(plain(name).split()) & JOINING]
+
+
+def home_power(text: str, names: list[str]) -> tuple[bool, str] | None:
+    """(on, the device's own name) for «enciende/apaga [el|la] <aparato>», else None."""
+    words = normalise(text).split()
+    if len(words) < 2 or words[0] not in POWER_VERBS:
+        return None
+    rest = words[1:]
+    if rest[0] in ARTICLES:
+        rest = rest[1:]
+    by_name = {normalise(name): name for name in speaker_says(names)}
+    name = by_name.get(" ".join(rest))
+    return (POWER_VERBS[words[0]], name) if name else None
 
 
 # --- what Muse says before doing something ----------------------------------------------------------

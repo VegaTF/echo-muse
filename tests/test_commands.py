@@ -3,7 +3,7 @@ import unittest
 import array
 import json
 
-from echo_muse.commands import RING_VOCABULARY, TURN_VOCABULARY, CommandStream, sure_words
+from echo_muse.commands import RING_VOCABULARY, TURN_VOCABULARY, CommandStream, sure_words, turn_vocabulary
 
 
 def result(*words):
@@ -18,6 +18,12 @@ class SureWordsTest(unittest.TestCase):
         # "sube el volumen" on the Echo: "el" comes out at 0.72-0.76 half the time
         self.assertEqual(sure_words(result(("sube", 1.0), ("el", 0.72), ("volumen", 1.0))), "sube el volumen")
         self.assertEqual(sure_words(result(("el", 0.5), ("para", 0.6))), "")
+
+    def test_a_switch_verb_may_be_less_sure(self):
+        # «apaga el estante» on the Echo: apaga 0.73. A wrong one switches a light; the name must still be sure
+        self.assertEqual(sure_words(result(("apaga", 0.73), ("el", 1.0), ("estante", 1.0))), "apaga el estante")
+        self.assertEqual(sure_words(result(("apaga", 0.5), ("el", 1.0), ("estante", 1.0))), "")
+        self.assertEqual(sure_words(result(("apaga", 0.9), ("estante", 0.7))), "")
 
     def test_lenient_keeps_the_sure_words(self):
         self.assertEqual(sure_words(result(("es", 0.47), ("pon", 0.7)), lenient=True), "pon")
@@ -70,6 +76,12 @@ class LongerPhraseTest(unittest.TestCase):
         self.assertEqual(self.heard([(80, 1.0), (5000, 0.3), (1200, 0.5), (80, 0.5)], [("baja", 1.0, 1.3)]), "")
         self.assertEqual(self.heard([(80, 1.0), (5000, 0.3), (80, 0.8)], [("baja", 1.0, 1.3)]), "baja")
 
+    def test_a_switch_with_more_after_it_is_left_to_muse(self):
+        # "enciende la bombilla mañana": the closed vocabulary drops "mañana", which is voice after the name
+        words = [("enciende", 1.0, 1.4), ("la", 1.4, 1.5), ("bombilla", 1.5, 2.0)]
+        self.assertEqual(self.heard([(80, 1.0), (5000, 1.0), (4000, 0.5), (80, 0.5)], words), "")
+        self.assertEqual(self.heard([(80, 1.0), (5000, 1.0), (80, 0.8)], words), "enciende la bombilla")
+
     def test_a_verb_with_a_tv_behind_it_counts(self):
         # the TV is there before the verb as well as after it
         tv = [(1200, 0.2), (80, 0.1)] * 10
@@ -112,6 +124,23 @@ class VocabularyTest(unittest.TestCase):
         self.assertNotIn("quince", TURN_VOCABULARY)
         self.assertIn("párate", TURN_VOCABULARY)
 
+
+class TurnVocabularyTest(unittest.TestCase):
+    def test_the_devices_names_join_the_speakers_words(self):
+        words = turn_vocabulary(["Bombilla", "Lámpara grande", "aire"])
+        for word in ("bombilla", "lámpara", "grande", "aire", "enciende", "apaga", "para"):
+            self.assertIn(word, words)
+        self.assertEqual(words[-1], "[unk]")
+        self.assertEqual(len(words), len(set(words)))
+
+    def test_only_the_words_a_switch_needs(self):
+        # every word added makes Vosk less sure of the others: with "de" and "las", "ya está" fell below its threshold
+        added = set(turn_vocabulary(["Bombilla"])) - set(TURN_VOCABULARY)
+        self.assertEqual(added, {"enciende", "prende", "apaga", "bombilla"})
+        self.assertEqual(set(turn_vocabulary(["Bombilla", "Luz de la entrada"])) - set(TURN_VOCABULARY), added)
+
+    def test_without_devices_the_usual_words(self):
+        self.assertEqual(turn_vocabulary([]), TURN_VOCABULARY)
 
 if __name__ == "__main__":
     unittest.main()

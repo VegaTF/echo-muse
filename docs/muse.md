@@ -38,7 +38,8 @@ Lo que hace el altavoz, con la orden `altavoz` en el servidor del puente (tu com
 - Casa: `altavoz casa enciende|apaga <nombre>`, `brillo <nombre> <0-100>`, `color <nombre> <color>`,
   `temperatura <nombre> <16-30>`, `modo <nombre> frío|calor|automático|eco`, `rutina <nombre>`. `altavoz casa lista`
   y `altavoz casa rutinas` dicen qué hay (lo nuevo de Alexa aparece solo); usa el nombre más parecido ("la luz del
-  techo" → "Techo"). Para más tarde, añade `--en 1h` o `--a 07:00` (con `--repetir laborables` si se repite).
+  techo" → "Techo"), también al oído: si entiendes algo que no está en la lista ("enciende villano"), es el que
+  suena igual ("Bombilla"). Para más tarde, añade `--en 1h` o `--a 07:00` (con `--repetir laborables` si se repite).
 - `altavoz volumen +2` o `-2`. `altavoz bluetooth`: deja emparejar un móvil 2 minutos.
 - `altavoz temporizador 10m [nombre]`, `altavoz alarma 07:30 [nombre] [--repetir laborables|diario|fin de semana]`,
   `altavoz recordatorio <07:30|10m> "texto" [--repetir laborables]`, `altavoz lista`,

@@ -20,9 +20,9 @@ from .schedule import Alarms
 from .tts import PhraseCache
 from .volume import change_volume
 from .echo_output import EchoOutput
-from .intents import Intent, announces, classify, normalise, snooze_minutes
+from .intents import Intent, announces, classify, home_power, normalise, snooze_minutes
 from .muse import MuseLink
-from .commands import RING_VOCABULARY, CommandRecognizer
+from .commands import RING_VOCABULARY, CommandRecognizer, turn_vocabulary
 from .stt import UtteranceSegmenter
 from .wake_gate import WakeGate
 from .echo_web import EchoWeb, NoticeRing
@@ -34,7 +34,7 @@ from .echo_shell import EchoShell
 from .media import LOOK_SECONDS, Music
 from .muse_voice import MuseVoice
 from .music import EchoPlayer, MusicAssistant, MusicError
-from .home import AlexaAccount, Home
+from .home import AlexaAccount, Home, HomeError
 
 WAKE_RETRY_SECONDS = 8
 HEALTH_CHECK_SECONDS = 30
@@ -81,6 +81,12 @@ MUSE_WORDS_SECONDS = 3.0
 MUSE_LAST_WORDS = 8
 # Volume and music go over adb: when it stops answering, saying so beats a silent failure.
 NO_ADB_PHRASE = "No puedo controlar el altavoz. Si sigue así, desenchúfalo y vuelve a enchufarlo."
+# One phrase for whatever went wrong, ready in Muse's voice from the start: the reasons Alexa gives are long and
+# written for Muse, and making a new phrase leaves the Echo silent for seconds.
+NO_HOME_PHRASE = "No he podido. Mira si está enchufado y con wifi."
+HOME_SECONDS = 5.0  # Alexa's own client waits up to 300 s; the turn ends on its answer
+DEVICE_NAMES_SECONDS = 600.0  # how often the names the speaker knows are read again from Alexa
+NO_DEVICE_NAMES_SECONDS = 60.0  # until it has some: just signed in to Amazon from the panel
 VOLUME_STEPS = 2
 # After the user speaks Muse can take several seconds to start on it: wait this long before giving up.
 MUSE_RESPONSE_WAIT_SECONDS = 8  # the sound plus the Echo's playback latency
@@ -165,9 +171,13 @@ class Turn:
             self.muse_said.append([now, text])
             self._reply_had_words = self._reply_had_words or not whole
 
+    def muse_audible(self) -> bool:
+        """Muse's voice may still be reaching the microphone, or what Vosk heard of it be on its way."""
+        return self.playing or time.monotonic() - self.played_at <= ECHO_TAIL_SECONDS
+
     def echoes_muse(self, text: str) -> bool:
         now = time.monotonic()
-        if not self.playing and now - self.played_at > ECHO_TAIL_SECONDS:
+        if not self.muse_audible():
             return False
         recent = {word for when, reply in self.muse_said if now - when < MUSE_WORDS_SECONDS
                   for word in normalise(reply).split()}
@@ -264,6 +274,7 @@ class Bridge:
                                                      settings.state_dir / "music-assistant.token"),
                                       settings.music_player)  # Spotify, Apple Music... through Music Assistant
         self.home = Home(AlexaAccount(settings.alexa_login or settings.state_dir / "alexa-login.json"))
+        self.device_names: list[str] = []  # what «enciende/apaga» reach, as named in Alexa
         self._quiet_since = time.monotonic()  # when the speaker's own last sound ended
         self.make_pairing = lambda: Pairing(EchoShell(settings.echo_adb), EsphomeSwitch(settings.echo_host))
         self.false_wakes = FalseWakeLog(settings.state_dir / "false-wakes") if settings.save_false_wakes else None
@@ -327,8 +338,9 @@ class Bridge:
     async def serve_forever(self) -> None:
         background = [asyncio.create_task(job) for job in (
             self.announcer.run(), self.announcer.watch_alarms(), self.control.serve(), self.phrases.get(FAILURE_PHRASE),
-            self.phrases.get(DONE_PHRASE),
-            self._watch_health(), self._restore_echo_protocol(), self._watch_music(), self._serve_panel())]
+            self.phrases.get(DONE_PHRASE), self.phrases.get(NO_HOME_PHRASE),
+            self._watch_health(), self._restore_echo_protocol(), self._watch_music(), self._watch_devices(),
+            self._serve_panel())]
         try:
             await self._keep_echo_link()
         finally:
@@ -404,6 +416,16 @@ class Bridge:
         log.info("Bluetooth pairing: %s", result)
         if result == "failed":
             await self.announcer.say(NO_ADB_PHRASE, urgent=True)
+
+    async def _watch_devices(self) -> None:
+        """The names of the devices that switch on and off, for the speaker to know them when it hears them."""
+        while True:
+            try:
+                devices = await self.home.alexa.devices()
+                self.device_names = sorted({d["name"] for d in devices if "power" in d["features"]})
+            except Exception as error:  # not signed in to Amazon, or no network: the names known stay
+                log.debug("device names not read: %s", type(error).__name__)
+            await asyncio.sleep(DEVICE_NAMES_SECONDS if self.device_names else NO_DEVICE_NAMES_SECONDS)
 
     async def _watch_music(self) -> None:
         if not self.settings.echo_adb:
@@ -546,18 +568,19 @@ class Bridge:
         return turn
 
     async def _say_done(self, turn: Turn) -> bool:
-        try:
-            return await self._play_done(turn)
-        except Exception as error:  # the turn must still end on its error event
-            log.warning("could not say %r: %s", DONE_PHRASE, error)
-            return False
+        return await self._say(turn, DONE_PHRASE)
 
-    async def _play_done(self, turn: Turn) -> bool:
-        spoken = await self.phrases.get(DONE_PHRASE)
-        if spoken is None or not turn.active:
-            return False  # no voice right now: the closing sound says it instead
-        await asyncio.sleep(turn.output.play(*spoken))
-        return True
+    async def _say(self, turn: Turn, text: str) -> bool:
+        """True once said in the turn; False with no voice right now, and the closing sound says it instead."""
+        try:
+            spoken = await self.phrases.get(text)
+            if spoken is None or not turn.active:
+                return False
+            await asyncio.sleep(turn.output.play(*spoken))
+            return True
+        except Exception as error:  # the turn must still end on its error event
+            log.warning("could not say %r: %s", text, error)
+            return False
 
     def add_notice(self, text: str) -> None:
         self.announcer.prepare_text(text)  # said at the end of the next call: ready by then
@@ -742,9 +765,13 @@ class Bridge:
     async def _handle_phrase(self, turn: Turn, text: str) -> None:
         """Short phrases meant for the speaker itself: stop, goodbye, volume, conversation mode."""
         intent = classify(text)
+        # Not over Muse's voice: «no he podido encender la bombilla» or «¿apago el techo?», its last words, come out
+        # as «enciende la bombilla», «apaga el techo»
+        power = (home_power(text, self.device_names)
+                 if intent is Intent.NONE and not turn.state.speaking and not turn.muse_audible() else None)
         if text:
-            log.info("heard %r -> %s", text, intent.value)
-        if intent is Intent.NONE or not turn.active:
+            log.info("heard %r -> %s", text, "power" if power else intent.value)
+        if (intent is Intent.NONE and power is None) or not turn.active:
             return
         if turn.echoes_muse(text):
             log.info("%r was Muse's own voice: ignored", text)
@@ -759,6 +786,9 @@ class Bridge:
                 return
             if not turn.active:
                 return
+        if power is not None:
+            await self._switch(turn, *power)
+            return
         player = await self._music_for(turn, intent)
         if player is not None:
             log.info("speaker command: %s (music)", intent.value)
@@ -794,6 +824,32 @@ class Bridge:
             if turn.deadline is not None:  # heard late, after the follow-up window had started
                 turn.listen(self.settings.conversation_seconds)
 
+    async def _switch(self, turn: Turn, on: bool, name: str) -> None:
+        """«Enciende la bombilla»: done here and answered with "Vale", as Alexa does; Muse, which heard it too,
+        finishes unheard and is kept from doing it again."""
+        action = ("home",)  # as control.same_action: by any name
+        if turn.speaker_closed:
+            return  # said twice: the first is being done
+        if time.monotonic() - turn.done_by_muse.get(action, -SAME_ACTION_SECONDS) < SAME_ACTION_SECONDS:
+            log.info("Muse switched %s already", name)
+            return
+        log.info("speaker command: %s %s", "on" if on else "off", name)
+        turn.done_by_speaker.add(action)
+        turn.acknowledged = asyncio.get_running_loop().create_task(self._switch_then_say(turn, on, name))
+        await self._interrupt(turn, keep_listening=False)
+
+    async def _switch_then_say(self, turn: Turn, on: bool, name: str) -> bool:
+        """True once the answer has played: "Vale", or what went wrong."""
+        try:
+            await asyncio.wait_for(self.home.power(name, on), HOME_SECONDS)
+        except HomeError as error:
+            log.warning("switching %s failed: %s", name, error)
+        except Exception as error:
+            log.warning("switching %s failed: %s", name, type(error).__name__)
+        else:
+            return await self._say_done(turn)
+        return await self._say(turn, NO_HOME_PHRASE)
+
     async def _interrupt(self, turn: Turn, *, keep_listening: bool) -> None:
         """Cut Muse off: the wake word mid-reply asks something new, a stop word ends the turn."""
         if keep_listening:
@@ -827,7 +883,7 @@ class Bridge:
         if previous is not None:
             previous.let_go = True  # a new call: the last one is not waited for any more
         turn = Turn(writer)
-        turn.commands = self.commands.stream()
+        turn.commands = self.commands.stream(turn_vocabulary(self.device_names))
         turn.wake_audio = b"" if self._forced_wake else self.pre_roll.snapshot()
         turn.own_wake, self._own_wake = self._own_wake and not self._forced_wake, False
         turn.send("detection", {"name": "wake_word"})

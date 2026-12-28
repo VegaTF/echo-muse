@@ -5,7 +5,7 @@
  ─────────────────────────── micro 16 kHz ─▶ palabra ─▶ turno ─▶ llamada de voz en tiempo real ─────▶ (Gadget SDK)
   anillo, sonidos, altavoz ◀── audio 24 kHz y eventos del anillo ──────◀ audio y eventos de Muse ◀────
                                             │
-                  Vosk (vocabulario cerrado): para, gracias, volumen, música, Bluetooth, pospón
+                  Vosk (vocabulario cerrado): para, gracias, volumen, música, luces, Bluetooth, pospón
                   socket de control ◀── altavoz (lo usa Muse: temporizadores, alarmas, avisos)
 ```
 
@@ -32,7 +32,10 @@ cada respuesta.
 
 En paralelo, un reconocedor Vosk con vocabulario cerrado (`commands.py`, `intents.py`) oye las órdenes del propio
 altavoz: "para" corta a Muse, "gracias" cierra tras su última frase, "sube el volumen" pulsa el botón del Echo,
-"vamos a hablar" sigue escuchando entre respuestas, "activa el Bluetooth" abre el emparejamiento. Un vocabulario
+"vamos a hablar" sigue escuchando entre respuestas, "activa el Bluetooth" abre el emparejamiento, "enciende la
+bombilla" la enciende por Alexa. Los nombres de los aparatos se añaden al vocabulario porque el reconocimiento de
+Muse a veces los confunde, dichos tan cortos; solo ellos y los verbos, que cada palabra de más hace a Vosk dudar de
+las demás ("ya está" dejaba de entenderse). Un vocabulario
 cerrado hace que las palabras sueltas sean rápidas (unos 60 ms) y fiables; primero se probó Whisper y era lento y se
 equivocaba con órdenes de una palabra.
 

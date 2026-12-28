@@ -340,6 +340,26 @@ class FakeCall:
         self.on_event(ResponseDone("r", "completed"))
 
 
+class FakeAlexa:
+    """Stands in for the Alexa account: its devices, and every switch asked of them."""
+
+    def __init__(self, names=("Bombilla", "Techo"), reachable: bool = True, seconds: float = 0.3) -> None:
+        self._devices = [{"id": f"id-{i}", "name": name, "category": "LIGHT", "entity": None,
+                          "features": {"power": {"turnOn", "turnOff"}}} for i, name in enumerate(names)]
+        self.reachable = reachable
+        self.seconds = seconds  # how long Alexa takes to answer
+        self.sent: list[tuple[str, str]] = []  # (device name, operation)
+
+    async def devices(self) -> list[dict]:
+        return self._devices
+
+    async def set_features(self, requests: list[dict]) -> list[str]:
+        await asyncio.sleep(self.seconds)
+        names = {d["id"]: d["name"] for d in self._devices}
+        self.sent += [(names[r["endpointId"]], r["featureOperationName"]) for r in requests]
+        return [] if self.reachable else [r["endpointId"] for r in requests]
+
+
 class FakeDetector:
     """The wake word heard when the scenario says so (the real model is tested on its own)."""
 

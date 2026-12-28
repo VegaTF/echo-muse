@@ -1,13 +1,14 @@
 """Recognises the speaker's own commands with a closed vocabulary (Vosk): fast and sure on single words."""
 import json
 import logging
+import re
 from collections import deque
 from pathlib import Path
 
 from .audio import rms
 from .config import PROJECT_ROOT
-from .intents import (MEDIA_PHRASES, CONVERSATION_PHRASES, GOODBYE_PHRASES, LOUDER_PHRASES, PAIRING_PHRASES, QUIETER_PHRASES,
-                      SNOOZE_PHRASES, STOP_PHRASES)
+from .intents import (MEDIA_PHRASES, CONVERSATION_PHRASES, GOODBYE_PHRASES, LOUDER_PHRASES, PAIRING_PHRASES,
+                      POWER_VERBS, QUIETER_PHRASES, SNOOZE_PHRASES, STOP_PHRASES, speaker_says)
 
 log = logging.getLogger(__name__)
 
@@ -16,6 +17,8 @@ MODEL_DIR = PROJECT_ROOT / "models" / "vosk-model-small-es-0.42"
 MIN_WORD_CONFIDENCE = 0.8
 # While an alarm rings a wrong word costs little (a snooze instead of a stop), and the alarm drowns words out.
 LENIENT_MIN_CONFIDENCE = 0.6
+# «apaga» often comes out unsure (0.73) where the device's name, rarer, is sure: a wrong one switches a light.
+SWITCH_MIN_CONFIDENCE = 0.6
 # Short words that join a command's own ("sube el volumen"): unsure, they change nothing about which command it is.
 JOINING_WORDS = {"el", "la", "un", "una", "a", "de"}
 # A closed vocabulary forces any phrase into its words: "...tres minutos para el té" came out as "párate". A command
@@ -58,6 +61,17 @@ TURN_VOCABULARY = vocabulary(STOP_PHRASES, GOODBYE_PHRASES, CONVERSATION_PHRASES
 RING_VOCABULARY = vocabulary(STOP_PHRASES, GOODBYE_PHRASES, SNOOZE_PHRASES)
 
 
+def turn_vocabulary(device_names: list[str]) -> list[str]:
+    """The turn's words, and with devices in Alexa, «enciende/apaga» and their names (spelled as given: the model's
+    lexicon has «salón», not «salon»)."""
+    said = speaker_says(device_names)
+    if not said:
+        return TURN_VOCABULARY
+    names = {word for name in said for word in re.findall(r"[a-záéíóúüñ]+", name.lower())}
+    words = set(TURN_VOCABULARY[:-1]) | set(POWER_VERBS) | names
+    return sorted(words) + ["[unk]"]
+
+
 class CommandRecognizer:
     def __init__(self, model_dir: Path = MODEL_DIR) -> None:
         import vosk
@@ -89,7 +103,9 @@ def part_of_a_longer_phrase(result: dict, levels) -> bool:
                   if start - LEAD_IN_SECONDS <= at <= start - LEAD_IN_GAP_SECONDS and loudness >= voice)
     if lead_in > LEAD_IN_LIMIT_SECONDS:
         return True
-    if len(words) > 1 or words[0]["word"] not in OPENING_VERBS:
+    # «enciende la bombilla mañana»: Vosk drops the words it does not know, so the switch is judged by what follows too
+    switch = words[0]["word"] in POWER_VERBS
+    if not switch and (len(words) > 1 or words[0]["word"] not in OPENING_VERBS):
         return False
     lead = sorted(loudness for at, seconds, loudness in levels
                   if start - LEAD_IN_SECONDS <= at <= start - LEAD_IN_GAP_SECONDS)
@@ -110,7 +126,8 @@ def sure_words(result: dict, lenient: bool = False, alone: bool = False) -> str:
         return ""
     words = [word for word in result.get("result", []) if word["word"] != "[unk]"]
     threshold = LENIENT_MIN_CONFIDENCE if lenient else MIN_WORD_CONFIDENCE
-    unsure = [word for word in words if word["conf"] < threshold]
+    unsure = [word for word in words if word["conf"] < threshold
+              and not (word["word"] in POWER_VERBS and word["conf"] >= SWITCH_MIN_CONFIDENCE)]
     if lenient:
         return " ".join(word["word"] for word in words if word not in unsure)
     if any(word["word"] not in JOINING_WORDS for word in unsure):

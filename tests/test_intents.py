@@ -1,6 +1,6 @@
 import unittest
 
-from echo_muse.intents import Intent, classify, announces
+from echo_muse.intents import Intent, classify, announces, home_power, speaker_says
 
 
 class ClassifyTest(unittest.TestCase):
@@ -121,6 +121,38 @@ class AnnouncementTest(unittest.TestCase):
         for text in ("", "Vale,", "De acuerdo", " Perfecto, ", "Te"):
             self.assertIsNone(announces(text), text)
 
+
+class HomePowerTest(unittest.TestCase):
+    """«Enciende la bombilla»: the speaker does it itself, with the names of the devices in Alexa."""
+    NAMES = ["Bombilla", "Techo", "aire", "Lámpara grande"]
+
+    def test_on_and_off_by_name(self):
+        self.assertEqual(home_power("enciende bombilla", self.NAMES), (True, "Bombilla"))
+        self.assertEqual(home_power("Apaga la bombilla.", self.NAMES), (False, "Bombilla"))
+        self.assertEqual(home_power("enciende el aire", self.NAMES), (True, "aire"))
+
+    def test_a_name_of_several_words(self):
+        self.assertEqual(home_power("enciende la lámpara grande", self.NAMES), (True, "Lámpara grande"))
+        self.assertEqual(home_power("enciende la lámpara", self.NAMES), None)
+
+    def test_anything_else_is_for_muse(self):
+        for text in ("enciende la tele", "enciende", "apaga todo", "enciende la bombilla y el techo",
+                     "enciende la bombilla en una hora", "bombilla", "pon la bombilla en azul"):
+            self.assertIsNone(home_power(text, self.NAMES), text)
+
+    def test_names_with_numbers_or_symbols_are_left_to_muse(self):
+        names = ["Lámpara 2", "Lámpara", "Luz-TV"]
+        self.assertEqual(home_power("enciende la lámpara", names), (True, "Lámpara"))
+        self.assertIsNone(home_power("enciende luz tv", names))
+
+    def test_names_with_joining_words_are_left_to_muse(self):
+        # «de», «la»… in the speaker's vocabulary make it miss «ya está» and «nada más»
+        self.assertIsNone(home_power("enciende luz de la entrada", ["Luz de la entrada"]))
+        self.assertEqual(speaker_says(["Bombilla", "Lámpara grande"]), ["Bombilla", "Lámpara grande"])
+        self.assertEqual(speaker_says(["Luz de la entrada", "Luces del salón", "Tele y radio", "Lámpara 2"]), [])
+
+    def test_without_devices_nothing(self):
+        self.assertIsNone(home_power("enciende bombilla", []))
 
 if __name__ == "__main__":
     unittest.main()
