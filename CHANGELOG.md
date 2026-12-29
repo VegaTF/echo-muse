@@ -5,6 +5,8 @@
 - "Enciende la bombilla", "apaga el techo": dicho así, suelto, el altavoz lo hace por sí mismo con los nombres de
   tus aparatos en Alexa, al momento y sin depender de que Muse entienda el nombre. Si el aparato no responde, lo
   dice. Lo demás ("enciende la bombilla mañana", colores, brillo) sigue siendo de Muse.
+- Una llamada con "oye mius" ya no se corta sola: 1 de cada 10 veces el detector de "Hey Muse" saltaba con el
+  audio del principio de la llamada en cuanto Muse empezaba a hablar, y su respuesta se perdía.
 
 ## 0.2.0 (27/12/2026)
 

@@ -241,6 +241,11 @@ class Bridge:
         self.second = self._second_detector(settings)
         self.own_clips = OwnWakeClips(settings.state_dir / "wake-clips") if self.second is not None else None
         self._own_wake = False
+        # The wake word models keep what they were fed. In a call they are fed only while Muse talks: picking up again
+        # on audio from seconds before ("oye mius" itself), "Hey Muse" fired on it in 1 of 10 calls and cut the
+        # answer. Counted in chunks, not seconds: a late chunk is no gap, and a reset mid-word would miss the word.
+        self._mic_chunks = 0
+        self._wake_fed_chunk = 0
         self._background: set[asyncio.Task] = set()
         self._restarting: asyncio.Task | None = None
         self.activity = VoiceActivity()
@@ -621,6 +626,7 @@ class Bridge:
         asyncio.create_task(self._prewarm())
         asyncio.create_task(self._guard_echo(writer.get_extra_info("sockname")[0]))
         self.ring.forget()  # a restarted Echo has lost it
+        self._wake_fed_chunk = -1  # the wake word models start afresh: what they hold is from before the link fell
         self._update_ring()
         try:
             while True:
@@ -661,6 +667,7 @@ class Bridge:
     # --- the microphone ------------------------------------------------------------------------
 
     def _on_microphone(self, pcm16k: bytes, writer: asyncio.StreamWriter) -> None:
+        self._mic_chunks += 1
         if self.injected:
             pcm16k, self.injected[:len(pcm16k)] = bytes(self.injected[:len(pcm16k)]).ljust(len(pcm16k), b"\0"), b""
         if self.finishing is not None:
@@ -746,8 +753,13 @@ class Bridge:
                 self.inject_file.unlink()
             return True
         self._forced_wake = False
+        if self._mic_chunks - self._wake_fed_chunk > 1:  # some audio went unheard by them: start afresh
+            self.detector.reset()
+            if self.second is not None:
+                self.second.reset()
+        self._wake_fed_chunk = self._mic_chunks
         heard = self.detector.feed(pcm16k)
-        own = self.second is not None and self.second.feed(pcm16k)  # fed always, so its frames stay continuous
+        own = self.second is not None and self.second.feed(pcm16k)  # fed even when "Hey Muse" fires: no gap in it
         if own and not heard:
             self.second.reset()
             log.info("own wake word heard (score %.2f)", self.second.last_score)

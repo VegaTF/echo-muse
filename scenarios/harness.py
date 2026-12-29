@@ -361,16 +361,30 @@ class FakeAlexa:
 
 
 class FakeDetector:
-    """The wake word heard when the scenario says so (the real model is tested on its own)."""
+    """The wake word heard when the scenario says so (the real model is tested on its own). Like the real one it
+    keeps what it was fed: fed again after a gap without a reset, it may fire on that old audio (1 in 10 calls
+    started by "oye mius" in the Echo's log); here it always does. And a word takes several chunks in a row: reset
+    in the middle of them, it is missed."""
+
+    STALE_GAP_SECONDS = 1.0  # longer than a busy machine's hiccup; the gap in a call is seconds
+    WORD_CHUNKS = 3
 
     def __init__(self) -> None:
         self.armed = False
+        self.last_score = 0.9
+        self._fed_at: float | None = None  # None: nothing kept since the last reset
+        self._heard_of_word = 0
 
     def feed(self, pcm: bytes) -> bool:
+        now = time.monotonic()
+        stale = self._fed_at is not None and now - self._fed_at > self.STALE_GAP_SECONDS
+        self._fed_at = now
         if self.armed:
-            self.armed = False
-            return True
-        return False
+            self._heard_of_word += 1
+            if self._heard_of_word >= self.WORD_CHUNKS:
+                self.armed, self._heard_of_word = False, 0
+                return True
+        return stale
 
     def reset(self) -> None:
-        pass
+        self._fed_at, self._heard_of_word = None, 0

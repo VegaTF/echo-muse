@@ -509,6 +509,20 @@ async def action_needs_no_answer(s: Scenario) -> None:
     s.check(log[-1:] == ["error"] and s.echo.state == "idle", f"the turn should end cleanly, got {log[-4:]}")
 
 
+async def own_wake_word_call_is_not_cut(s: Scenario) -> None:
+    """Called with "oye mius": the "Hey Muse" detector, left with that audio, must not fire on it once Muse talks
+    and cut the answer (an alarm before a nap was never heard)."""
+    s.bridge.second = FakeDetector()
+    s.bridge.second.armed = True
+    await asyncio.sleep(0.1)
+    await s.say("Pon una alarma a las cinco y cuarto")
+    closed = await s.until_closed(15)
+    s.check(s.muse.calls and s.muse.calls[0].barged == 0, "nothing should cut Muse's answer")
+    s.check(len(s.muse.calls) == 1, f"one call, got {len(s.muse.calls)}")
+    s.check(any(p > 1.5 for p in s.echo.played), f"the answer should be heard, playbacks {s.echo.played}")
+    s.check(closed is not None, "the call should end")
+
+
 async def light_by_voice(s: Scenario) -> None:
     """«Enciende la bombilla»: the speaker switches it itself, by the name it knows from Alexa, and says "Vale";
     Muse, which may have heard something else («villano»), finishes unheard, and its own switch is not sent again."""
@@ -1040,6 +1054,8 @@ SCENARIOS = {
     "other_music_requests_pass_while_muse_finishes": (
         [Reply("¿El qué?", hears_after=0.3, starts_after=0.1, then=4.0)],
         other_music_requests_pass_while_muse_finishes),
+    "own_wake_word_call_is_not_cut": ([Reply("Alarma a las cinco y cuarto.", work_before=1.0)],
+                                      own_wake_word_call_is_not_cut),
     "light_by_voice": (
         [Reply("Hecho.", hears_after=0.3, starts_after=4.0,
                action={"command": "home", "action": "on", "name": "Bombilla"})], light_by_voice),
