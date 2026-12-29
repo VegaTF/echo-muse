@@ -11,6 +11,8 @@
   Muse empezaba a responder y lo tomaba por "para".
 - El modo conversación solo se abre con su frase ("vamos a hablar"): "borra todas las alarmas" lo abría y Muse
   acababa contestando al ruido de la habitación.
+- Tras una respuesta sin pregunta la llamada se cierra aunque haya voces en la habitación: la tele o alguien
+  hablando la mantenían abierta y Muse les contestaba ("¿qué ibas a decir?").
 
 ## 0.2.0 (27/12/2026)
 

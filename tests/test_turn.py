@@ -1,5 +1,7 @@
+import time
 import unittest
 
+from echo_muse.bridge import Turn
 from echo_muse.turn import Next, TurnState
 
 
@@ -55,6 +57,45 @@ class TurnStateTest(unittest.TestCase):
         turn.reply_text("Son las cinco.")
         turn.reply_played()
         self.assertIs(turn.next(), Next.END)
+
+
+class FakeWriter:
+    def is_closing(self):
+        return False
+
+    def write(self, data):
+        pass
+
+
+class TurnClosingTest(unittest.TestCase):
+    def test_voice_keeps_the_turn_open_while_it_listens(self):
+        turn = Turn(FakeWriter())
+        turn.listen(5)
+        before = turn.deadline
+        time.sleep(0.01)
+        turn.heard_voice()
+        self.assertGreater(turn.deadline, before)
+
+    def test_voice_after_an_answer_does_not(self):
+        # the TV or the room after Muse's answer: kept open by it, Muse took it for a new request and answered it
+        turn = Turn(FakeWriter())
+        turn.listen(5)
+        turn.end_now()
+        ended = turn.deadline
+        time.sleep(0.01)
+        turn.heard_voice()
+        self.assertEqual(turn.deadline, ended)
+        self.assertLessEqual(turn.deadline, time.monotonic())
+
+    def test_listening_again_after_it_counts_voice_again(self):
+        # Muse worked again and asked something back: what the user says keeps the turn open
+        turn = Turn(FakeWriter())
+        turn.end_now()
+        turn.listen(5)
+        before = turn.deadline
+        time.sleep(0.01)
+        turn.heard_voice()
+        self.assertGreater(turn.deadline, before)
 
 
 if __name__ == "__main__":

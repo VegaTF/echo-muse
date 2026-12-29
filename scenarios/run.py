@@ -523,6 +523,23 @@ async def own_wake_word_call_is_not_cut(s: Scenario) -> None:
     s.check(closed is not None, "the call should end")
 
 
+async def room_talk_after_an_answer_is_no_request(s: Scenario) -> None:
+    """Muse answers without a question and someone in the room (or the TV) talks right after: the call ends there,
+    as Alexa's does. Kept open by that voice, Muse took it for a new request and answered the room."""
+    await s.wake("Apaga el estante")
+    for _ in range(150):
+        if s.echo.state == "speaking":
+            break
+        await asyncio.sleep(0.1)
+    await asyncio.sleep(0.8)  # the TV talks over the end of the answer and on after it
+    await s.say("y entonces le dije que no venía a cenar porque tenía que trabajar hasta tarde otra vez")
+    closed = await s.until_closed(20)
+    s.check(closed is not None, "the call should end")
+    s.check(len(s.echo.played) <= 2, f"only the answer and the closing sound should play, playbacks {s.echo.played}")
+    s.check(s.muse.calls and s.muse.calls[0].answered == 1, f"Muse should answer once, answered "
+            f"{s.muse.calls[0].answered if s.muse.calls else 0}")
+
+
 async def command_word_in_a_request_heard_late(s: Scenario) -> None:
     """«¿Cuánto le queda al temporizador de la pasta?»: the speaker hears «basta» right after Muse has started its
     (held back) reply. Nothing of Muse sounds yet, so it is judged as any phrase: part of the request, not a stop."""
@@ -1066,6 +1083,9 @@ SCENARIOS = {
         other_music_requests_pass_while_muse_finishes),
     "own_wake_word_call_is_not_cut": ([Reply("Alarma a las cinco y cuarto.", work_before=1.0)],
                                       own_wake_word_call_is_not_cut),
+    "room_talk_after_an_answer_is_no_request": (
+        [Reply("El estante no responde.", seconds=1.5), Reply("¿Qué ibas a decir?")],
+        room_talk_after_an_answer_is_no_request),
     "command_word_in_a_request_heard_late": (
         [Reply("Le quedan tres minutos.", filler="Miro el temporizador.", hears_after=0.0, starts_after=0.0,
                work_before=2.0)], command_word_in_a_request_heard_late),

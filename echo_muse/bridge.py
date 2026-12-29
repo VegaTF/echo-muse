@@ -120,6 +120,7 @@ class Turn:
         self.task: asyncio.Task | None = None
         self.deadline: float | None = None  # when to close if nobody speaks
         self.window = 0.0                   # seconds of silence the current listening allows
+        self.answered = False               # Muse answered with nothing to ask back: closing, deaf to the room
         self.last_voice: float | None = None
         self.wake_audio = b""
         self.own_wake = False  # started by the second wake word: its clip is kept for training
@@ -190,6 +191,12 @@ class Turn:
         """Wait for the user: close after this much silence."""
         now = time.monotonic()
         self.window, self.deadline = window, now + window
+        self.answered = False
+
+    def end_now(self) -> None:
+        """Muse has answered and asks nothing back: close, whatever is heard meanwhile. Voice in the room then (the
+        TV, people, the tail of Muse's own) kept the call open, and Muse took it for a new request."""
+        self.deadline, self.answered = time.monotonic(), True
 
     def hold(self) -> None:
         """Muse has the turn (working or speaking): no silence limit."""
@@ -198,7 +205,7 @@ class Turn:
 
     def heard_voice(self) -> None:
         # While the user talks the turn never closes, however long; it closes once they have been quiet a while.
-        if self.deadline is not None and not self.state.closing:
+        if self.deadline is not None and not self.state.closing and not self.answered:
             self.last_voice = time.monotonic()
             self.deadline = max(self.deadline, self.last_voice + max(self.window, MUSE_RESPONSE_WAIT_SECONDS))
 
@@ -914,7 +921,7 @@ class Bridge:
             if turn.state.working and not turn.state.speaking:
                 turn.show_thinking()  # keep the ring lit while Muse looks something up
         elif decision is Next.END:
-            turn.deadline = time.monotonic()
+            turn.end_now()
         elif turn.deadline is None:
             window = (self.settings.conversation_seconds if turn.state.conversation
                       else self.settings.follow_up_seconds)
