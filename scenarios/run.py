@@ -523,6 +523,16 @@ async def own_wake_word_call_is_not_cut(s: Scenario) -> None:
     s.check(closed is not None, "the call should end")
 
 
+async def command_word_in_a_request_heard_late(s: Scenario) -> None:
+    """«¿Cuánto le queda al temporizador de la pasta?»: the speaker hears «basta» right after Muse has started its
+    (held back) reply. Nothing of Muse sounds yet, so it is judged as any phrase: part of the request, not a stop."""
+    await s.wake("¿Cuánto le queda al temporizador de la pasta?")
+    closed = await s.until_closed(20)
+    s.check(s.muse.calls and not s.muse.calls[0].cut_while_working, "Muse should not be cut off")
+    s.check(any(p > 1.5 for p in s.echo.played), f"the answer should be heard, playbacks {s.echo.played}")
+    s.check(closed is not None, "the call should end")
+
+
 async def light_by_voice(s: Scenario) -> None:
     """«Enciende la bombilla»: the speaker switches it itself, by the name it knows from Alexa, and says "Vale";
     Muse, which may have heard something else («villano»), finishes unheard, and its own switch is not sent again."""
@@ -1056,6 +1066,9 @@ SCENARIOS = {
         other_music_requests_pass_while_muse_finishes),
     "own_wake_word_call_is_not_cut": ([Reply("Alarma a las cinco y cuarto.", work_before=1.0)],
                                       own_wake_word_call_is_not_cut),
+    "command_word_in_a_request_heard_late": (
+        [Reply("Le quedan tres minutos.", filler="Miro el temporizador.", hears_after=0.0, starts_after=0.0,
+               work_before=2.0)], command_word_in_a_request_heard_late),
     "light_by_voice": (
         [Reply("Hecho.", hears_after=0.3, starts_after=4.0,
                action={"command": "home", "action": "on", "name": "Bombilla"})], light_by_voice),

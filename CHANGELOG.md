@@ -7,6 +7,8 @@
   dice. Lo demás ("enciende la bombilla mañana", colores, brillo) sigue siendo de Muse.
 - Una llamada con "oye mius" ya no se corta sola: 1 de cada 10 veces el detector de "Hey Muse" saltaba con el
   audio del principio de la llamada en cuanto Muse empezaba a hablar, y su respuesta se perdía.
+- "¿Cuánto le queda al temporizador de la pasta?" ya no cuelga la llamada: el altavoz oía "basta" justo cuando
+  Muse empezaba a responder y lo tomaba por "para".
 
 ## 0.2.0 (27/12/2026)
 

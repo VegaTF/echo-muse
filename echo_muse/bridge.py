@@ -700,7 +700,9 @@ class Bridge:
             return
         if speech:
             turn.heard_voice()
-        text = turn.commands.feed(pcm16k, alone=not turn.state.speaking)
+        # Muse's voice in the microphone, not its reply started: a held back one is silent, and a request's last word
+        # («…de la pasta» heard as «basta») may come out of Vosk just after Muse starts
+        text = turn.commands.feed(pcm16k, alone=not turn.muse_audible())
         if text is not None:
             asyncio.create_task(self._handle_phrase(turn, text))
         turn.queue_audio(pcm16k)
@@ -779,8 +781,7 @@ class Bridge:
         intent = classify(text)
         # Not over Muse's voice: «no he podido encender la bombilla» or «¿apago el techo?», its last words, come out
         # as «enciende la bombilla», «apaga el techo»
-        power = (home_power(text, self.device_names)
-                 if intent is Intent.NONE and not turn.state.speaking and not turn.muse_audible() else None)
+        power = home_power(text, self.device_names) if intent is Intent.NONE and not turn.muse_audible() else None
         if text:
             log.info("heard %r -> %s", text, "power" if power else intent.value)
         if (intent is Intent.NONE and power is None) or not turn.active:
