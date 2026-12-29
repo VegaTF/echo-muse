@@ -9,6 +9,8 @@
   audio del principio de la llamada en cuanto Muse empezaba a hablar, y su respuesta se perdía.
 - "¿Cuánto le queda al temporizador de la pasta?" ya no cuelga la llamada: el altavoz oía "basta" justo cuando
   Muse empezaba a responder y lo tomaba por "para".
+- El modo conversación solo se abre con su frase ("vamos a hablar"): "borra todas las alarmas" lo abría y Muse
+  acababa contestando al ruido de la habitación.
 
 ## 0.2.0 (27/12/2026)
 

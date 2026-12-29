@@ -50,6 +50,9 @@ MEDIA_PHRASES = {
 }
 # Every word the recognizer may need for these.
 CONVERSATION_PHRASES = tuple(sorted(CONVERSATION_VERBS | CONVERSATION_CUES | {"a"}))
+# Nothing else in the phrase: «borra todas las alarmas» came out of Vosk as «rato gracias hablar más», and a
+# conversation started by mistake keeps the microphone open for Muse to answer the room.
+CONVERSATION_WORDS = set(CONVERSATION_PHRASES) | {"oye", "vale"}
 
 
 def normalise(text: str) -> str:
@@ -63,7 +66,8 @@ def classify(text: str) -> Intent:
     if not phrase:
         return Intent.NONE
     words = set(phrase.split())
-    if words & CONVERSATION_VERBS and (words & CONVERSATION_CUES or phrase in CONVERSATION_ALONE):
+    if (words & CONVERSATION_VERBS and words <= CONVERSATION_WORDS
+            and (words & CONVERSATION_CUES or phrase in CONVERSATION_ALONE)):
         return Intent.CONVERSATION
     if len(phrase.split()) > MAX_COMMAND_WORDS:
         return Intent.NONE

@@ -14,11 +14,17 @@ class ClassifyTest(unittest.TestCase):
             self.assertIs(classify(text), Intent.GOODBYE, text)
 
     def test_conversation_mode(self):
-        self.assertIs(classify("Oye, vamos a hablar un rato de mis planes"), Intent.CONVERSATION)
+        # what Vosk keeps of «oye, vamos a hablar un rato de mis planes» said over Muse
+        self.assertIs(classify("oye vamos a hablar un rato"), Intent.CONVERSATION)
         for text in ("Modo conversación", "Vamos a charlar", "vamos charlar un rato", "Hablamos un rato",
                      "Quiero hablar contigo", "Hablemos", "Charlamos un poco"):
             self.assertIs(classify(text), Intent.CONVERSATION, text)
         self.assertIs(classify("hablar"), Intent.NONE)
+
+    def test_a_request_forced_into_its_words_is_no_conversation(self):
+        # on the Echo: «borra todas las alarmas», «pon una alarma a las ocho» as Vosk heard them
+        for text in ("rato gracias hablar más", "pon un hablar", "pon otra hablar más", "charlar más"):
+            self.assertIs(classify(text), Intent.NONE, text)
 
     def test_ordinary_requests_and_long_speech_are_left_to_muse(self):
         self.assertIs(classify("¿Qué tengo mañana en el calendario?"), Intent.NONE)
