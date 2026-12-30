@@ -106,6 +106,12 @@ def music_answers(state: str, muse_heard: bool, intent: Intent) -> bool:
     return False
 
 
+def _note_cut_while_working(turn: "Turn") -> None:
+    # Muse sends what it was about to say to the phone as a notification: logged, to match one with its call.
+    if turn.state.working or turn.state.speaking:
+        log.warning("call hung up while Muse was still at it: its answer may reach the phone")
+
+
 class Turn:
     """One activation: the Muse call, its playback and what the user has said to the speaker itself."""
 
@@ -1118,6 +1124,7 @@ class Bridge:
             if self.finishing is turn:
                 self.finishing = None
         if not running.done():
+            _note_cut_while_working(turn)
             running.cancel()
         result = (await asyncio.gather(running, return_exceptions=True))[0]
         if isinstance(result, Exception):
@@ -1130,6 +1137,7 @@ class Bridge:
             if turn.deadline is not None and now >= turn.deadline:
                 if turn.closed_by_action:  # the Echo is free at once, whether Muse has started on it yet or not
                     return await self._finish_unheard(turn, running)
+                _note_cut_while_working(turn)
                 running.cancel()  # VoiceCall still sends its end-call while cancelled
                 await asyncio.gather(running, return_exceptions=True)
                 if turn.last_voice is not None and not turn.state.closing:
