@@ -7,7 +7,8 @@ Cada sección es su propia página (`#casa`, `#musica`…), así que el botón a
   próxima llamada y **Reiniciar el puente**.
 - **Agenda**: alarmas, recordatorios y acciones programadas, con un botón para quitar cada una.
 - **Casa**: los aparatos y rutinas de tu app de Alexa; toca uno para encenderlo, cambiar brillo, color o temperatura.
-- **Palabra de activación**: «oye mius», el verificador de voz y la sensibilidad. **Reentrenar con lo grabado** usa
+- **Palabra de activación**: «Hey Muse», «oye mius», el verificador de voz y la sensibilidad. «Hey Muse» se quita
+  solo con «oye mius» activo: se despierta con la tele más a menudo. **Reentrenar con lo grabado** usa
   las llamadas que el altavoz ha ido guardando (unos dos minutos, en segundo plano).
 - **Ajustes**: horas de silencio, esperas, móviles de casa.
 - **Música**: la cuenta de Music Assistant y los servicios conectados a él ([música](musica.md)).

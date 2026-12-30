@@ -33,6 +33,7 @@ class Settings:
     wake_verifier: Path | None = None  # its speaker verifier, trained on the owner's recordings
     shadow_wake_model: Path | None = None  # a model that only logs where it would have woken the speaker
     second_wake_model: Path | None = None  # a model that wakes it too, beside "Hey Muse", and gathers its training
+    hey_muse: bool = True  # off leaves the second model alone, if there is one
 
 
 def load_settings() -> Settings:
@@ -68,6 +69,7 @@ def load_settings() -> Settings:
         echo_adb=os.environ.get("ECHO_ADB") or f"{echo_host}:5555",
         notify_command=os.environ.get("NOTIFY_COMMAND", ""),
         save_false_wakes=os.environ.get("SAVE_FALSE_WAKES", "0").lower() in ("1", "true", "yes"),
+        hey_muse=os.environ.get("HEY_MUSE", "1").lower() not in ("0", "false", "no"),
     )
 
 

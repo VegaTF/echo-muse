@@ -72,6 +72,7 @@ EDITABLE = {
     "CONVERSATION_SECONDS": _seconds(5, 120),
     "PRESENCE_HOSTS": _pattern(HOSTS, "nombres o IP separados por comas", empty=True),
     "SAVE_FALSE_WAKES": _choice("0", "1"),
+    "HEY_MUSE": _choice("0", "1"),
 }
 # Paths switched on and off: off comments the line out, so on brings the same file back.
 SWITCHES = ("SECOND_WAKE_MODEL", "WAKE_VERIFIER")
@@ -299,7 +300,7 @@ class Panel:
                         "due": when_text(alarm.due, now),
                         "in_minutes": max(0, int((alarm.due - now) // 60))}
                        for alarm in bridge.announcer.alarms.pending()],
-            "wake": {"hey_muse": True, "second": settings.second_wake_model.stem if settings.second_wake_model else "",
+            "wake": {"hey_muse": bridge.hey_muse, "second": settings.second_wake_model.stem if settings.second_wake_model else "",
                      "verifier": bool(settings.wake_verifier),
                      "positive": _count(clips / "positive"), "negative": _count(clips / "negative")},
             "settings": {key: values.get(key, in_use(settings, key)) for key in EDITABLE},

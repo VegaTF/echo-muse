@@ -36,3 +36,20 @@ class WakeGate:
         if voice + quiet == 0:
             return True
         return voice / (voice + quiet) <= MAX_VOICE_SHARE
+
+
+def hey_muse_on(wanted: bool, own_word_ready: bool) -> bool:
+    """"Hey Muse" goes off only with "oye mius" ready: the speaker always keeps a word that wakes it."""
+    return wanted or not own_word_ready
+
+
+class NoWakeWord:
+    """In place of "Hey Muse" switched off: it wakes on the TV far more often than "oye mius" with its verifier."""
+    last_score = 0.0
+
+    def feed(self, pcm16k: bytes) -> bool:
+        return False
+
+    def reset(self) -> None:
+        pass
+

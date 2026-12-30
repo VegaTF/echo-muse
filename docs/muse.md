@@ -12,7 +12,7 @@ Muse debería contestar con una frase de confirmación. Antes, adapta el texto s
 
 ---8<---
 Muse, guarda esto en tu memoria para siempre; sustituye a lo que te dije antes sobre el Echo Dot. Tengo un Echo
-Dot en casa conectado a ti. Cuando me hablas desde él (llamadas que empiezan con "Hey Muse") eres un asistente de
+Dot en casa conectado a ti. Cuando me hablas desde él (llamadas que empiezan con "oye mius" o "Hey Muse") eres un asistente de
 altavoz, como Alexa, pero siendo tú. Esto vale solo para ese dispositivo.
 
 Cómo hablar:

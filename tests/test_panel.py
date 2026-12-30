@@ -45,6 +45,11 @@ class SettingsTest(unittest.TestCase):
         self.assertIn("\nWAKE_VERIFIER=/v.pkl", text)
         self.assertEqual(self.restarts, [1])
 
+    def test_hey_muse_switches_off(self):
+        self.panel._save_settings({"HEY_MUSE": "0"}, {})
+        self.assertIn("HEY_MUSE=0", self.conf.read_text())
+        self.assertEqual(self.restarts, [1])
+
     def test_the_same_values_change_nothing(self):
         result = self.panel._save_settings({"QUIET_HOURS": "23:00-08:00", "FOLLOW_UP_SECONDS": "5"}, {})
         self.assertEqual((result, self.restarts), ("nothing changed", []))
@@ -52,7 +57,7 @@ class SettingsTest(unittest.TestCase):
 
     def test_refuses_what_is_not_its_own_or_not_valid(self):
         for settings in ({"ECHO_HOST": "evil"}, {"QUIET_HOURS": "a las diez"}, {"FOLLOW_UP_SECONDS": "999"},
-                         {"PRESENCE_HOSTS": "uno; rm -rf"}, {"WAKE_SENSITIVITY": "max"}):
+                         {"PRESENCE_HOSTS": "uno; rm -rf"}, {"WAKE_SENSITIVITY": "max"}, {"HEY_MUSE": "sí"}):
             with self.assertRaises(ValueError):
                 self.panel._save_settings(settings, {})
         with self.assertRaises(ValueError):

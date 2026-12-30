@@ -107,7 +107,11 @@
         <p class="lead" id="clips"></p>
         <form id="wake-form">
           <div class="field toggle">
-            <label for="SECOND_WAKE_MODEL">«Oye mius» además de «Hey Muse»</label>
+            <label for="HEY_MUSE">«Hey Muse» <span class="sub">El de Muse: se despierta solo con la tele más a menudo. Para quitarlo, activa antes «oye mius»</span></label>
+            <span class="switch"><input type="checkbox" id="HEY_MUSE" name="HEY_MUSE"><span></span></span>
+          </div>
+          <div class="field toggle">
+            <label for="SECOND_WAKE_MODEL">«Oye mius»</label>
             <span class="switch"><input type="checkbox" id="SECOND_WAKE_MODEL" name="SECOND_WAKE_MODEL"><span></span></span>
           </div>
           <div class="field toggle">
@@ -115,7 +119,7 @@
             <span class="switch"><input type="checkbox" id="WAKE_VERIFIER" name="WAKE_VERIFIER"><span></span></span>
           </div>
           <div class="field">
-            <label for="WAKE_SENSITIVITY">Sensibilidad de «Hey Muse»</label>
+            <label for="WAKE_SENSITIVITY">Sensibilidad</label>
             <select id="WAKE_SENSITIVITY" class="input" name="WAKE_SENSITIVITY">
               <option value="low">Baja</option>
               <option value="default">Normal</option>

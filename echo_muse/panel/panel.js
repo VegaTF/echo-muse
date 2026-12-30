@@ -149,7 +149,7 @@ function drawStatus(s) {
       : 'Todo en marcha';
   $('subline').textContent = waiting && !broken
     ? 'El anillo respira en ámbar hasta que llames al altavoz o los des por oídos.'
-    : broken ? '' : 'Di «Hey Muse» y pregunta lo que quieras.';
+    : broken ? '' : `Di «${callWord(s)}» y pregunta lo que quieras.`;
   const state = waiting ? 'notice' : broken ? 'bad' : '';
   for (const ring of document.querySelectorAll('[data-ring]')) ring.dataset.state = state;
   $('nav-count').hidden = !waiting;
@@ -172,6 +172,10 @@ function drawAgenda(s) {
   $('alarms').replaceChildren(...(items.length ? items : [el('li', { class: 'empty' }, 'Nada pendiente.')]));
 }
 
+function callWord(s) {
+  return s && s.wake && !s.wake.hey_muse ? 'Oye mius' : 'Hey Muse';
+}
+
 function drawWake(s, editing) {
   const { wake, switches, settings } = s;
   for (const key of ['SECOND_WAKE_MODEL', 'WAKE_VERIFIER']) {
@@ -179,7 +183,11 @@ function drawWake(s, editing) {
     if (!editing) box.checked = switches[key].on;
     box.disabled = !switches[key].available;
   }
-  if (!editing) $('WAKE_SENSITIVITY').value = settings.WAKE_SENSITIVITY || 'default';
+  if (!editing) {
+    $('WAKE_SENSITIVITY').value = settings.WAKE_SENSITIVITY || 'default';
+    $('HEY_MUSE').checked = wake.hey_muse;
+    $('HEY_MUSE').disabled = !switches.SECOND_WAKE_MODEL.on && wake.hey_muse;
+  }
   $('clips').textContent = wake.second
     ? `Desde que está activo ha guardado ${wake.positive} veces que lo llamaste y ${wake.negative} falsas alarmas. Con unas 30 de cada, reentrénalo.`
     : 'Actívalo para que aprenda tu voz con el uso.';
@@ -263,6 +271,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 // --- forms and buttons ------------------------------------------------------------------------
 
+// "Hey Muse" goes off only with "oye mius" on: the speaker always keeps a word that wakes it.
+$('SECOND_WAKE_MODEL').addEventListener('change', (event) => {
+  if (!event.currentTarget.checked) $('HEY_MUSE').checked = true;
+  $('HEY_MUSE').disabled = !event.currentTarget.checked;
+});
+
 for (const form of [$('wake-form'), $('settings-form')]) {
   form.addEventListener('input', () => { form.dataset.dirty = '1'; });
 }
@@ -274,7 +288,8 @@ $('wake-form').addEventListener('submit', async (event) => {
   for (const key of ['SECOND_WAKE_MODEL', 'WAKE_VERIFIER']) {
     if (current.switches[key].available) switches[key] = $(key).checked;
   }
-  const done = await act('settings', { settings: { WAKE_SENSITIVITY: $('WAKE_SENSITIVITY').value }, switches },
+  const settings = { WAKE_SENSITIVITY: $('WAKE_SENSITIVITY').value, HEY_MUSE: $('HEY_MUSE').checked ? '1' : '0' };
+  const done = await act('settings', { settings, switches },
                          form.querySelector('[type="submit"]'));
   if (done !== null) form.dataset.dirty = '';
 });
@@ -355,7 +370,7 @@ function drawSheet(card) {
       ...MODES.map(([mode, label]) => control({ action: 'mode', name: card.name, value: mode }, label)))));
   }
   if (!lines.length) {
-    lines.push(el('p', { class: 'lead' }, `Este aparato se maneja por voz: «Hey Muse, …» con lo que admita ${card.name}.`));
+    lines.push(el('p', { class: 'lead' }, `Este aparato se maneja por voz: «${callWord(current)}, …» con lo que admita ${card.name}.`));
   }
   sheet.replaceChildren(el('h3', {}, card.name), ...lines);
   sheet.hidden = false;

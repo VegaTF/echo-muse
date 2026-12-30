@@ -24,7 +24,7 @@ from .intents import Intent, announces, classify, home_power, normalise, snooze_
 from .muse import MuseLink
 from .commands import RING_VOCABULARY, CommandRecognizer, turn_vocabulary
 from .stt import UtteranceSegmenter
-from .wake_gate import WakeGate
+from .wake_gate import NoWakeWord, WakeGate, hey_muse_on
 from .echo_web import EchoWeb, NoticeRing
 from .false_wakes import FalseWakeLog, OwnWakeClips, PreRoll
 from .health import Health, command_notifier
@@ -243,9 +243,17 @@ class Bridge:
     def __init__(self, settings: Settings, muse: MuseLink) -> None:
         self.settings = settings
         self.muse = muse
-        self.detector = self._wake_detector(settings)
         self.shadow = self._shadow_detector(settings)
         self.second = self._second_detector(settings)
+        if settings.wake_model is None and not hey_muse_on(settings.hey_muse, self.second is not None):
+            self.detector = NoWakeWord()
+            log.info("Hey Muse off: only the second wake word wakes it")
+        else:
+            if not settings.hey_muse and settings.wake_model is None:
+                log.warning("Hey Muse stays on: switching it off needs «oye mius» working")
+            self.detector = self._wake_detector(settings)
+        # The SDK's own detector, also when WAKE_MODEL failed and it came back: what the panel says to call it with.
+        self.hey_muse = type(self.detector).__module__.startswith("musegadget")
         self.own_clips = OwnWakeClips(settings.state_dir / "wake-clips") if self.second is not None else None
         self._own_wake = False
         # The wake word models keep what they were fed. In a call they are fed only while Muse talks: picking up again

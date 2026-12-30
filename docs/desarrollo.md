@@ -27,6 +27,5 @@ la palabra de activación. Desactivado por defecto.
 
 ## Pendiente
 
-- «Oye mius» sin «Hey Muse», cuando el modelo reentrenado con el uso aguante solo. El entrenamiento del modelo base
-  se publicará entonces.
+- Publicar el entrenamiento del modelo base de «oye mius» (ya puede ir sin «Hey Muse»: `HEY_MUSE=0`).
 - Modos por instancia de algunos aparatos (velocidad del ventilador del aire) desde Alexa.

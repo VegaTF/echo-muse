@@ -1,5 +1,6 @@
 import unittest
 
+from echo_muse.wake_gate import NoWakeWord, hey_muse_on
 from echo_muse.wake_word import ShadowWakeWord
 
 
@@ -28,6 +29,23 @@ class ShadowWakeWordTest(unittest.TestCase):
 
     def test_never_wakes_the_speaker(self):
         self.assertIsNone(ShadowWakeWord(FakeDetector([True])).feed(b"\0" * 2560))
+
+
+
+class HeyMuseSwitchTest(unittest.TestCase):
+    def test_off_never_wakes_it(self):
+        detector = NoWakeWord()
+        detector.reset()
+        self.assertFalse(detector.feed(b"\0" * 2560))
+
+    def test_off_with_oye_mius_ready(self):
+        self.assertFalse(hey_muse_on(wanted=False, own_word_ready=True))
+
+    def test_stays_on_without_another_word_to_wake_it(self):
+        self.assertTrue(hey_muse_on(wanted=False, own_word_ready=False))
+
+    def test_on_by_default(self):
+        self.assertTrue(hey_muse_on(wanted=True, own_word_ready=True))
 
 
 if __name__ == "__main__":

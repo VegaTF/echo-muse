@@ -13,6 +13,8 @@
   acababa contestando al ruido de la habitación.
 - Tras una respuesta sin pregunta la llamada se cierra aunque haya voces en la habitación: la tele o alguien
   hablando la mantenían abierta y Muse les contestaba ("¿qué ibas a decir?").
+- "Hey Muse" se puede quitar desde el panel y dejar solo "oye mius": en una casa con tele, "Hey Muse" causaba casi
+  todas las activaciones falsas (13 de cada 16 desde el 27/12), y "oye mius" con su verificador apenas ninguna.
 - Encender o apagar un aparato desenchufado ya no responde "Vale": Alexa a veces acepta la orden sin decir nada, así
   que el altavoz mira además si Alexa lo da por alcanzable.
 
