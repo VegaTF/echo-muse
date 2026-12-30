@@ -1,5 +1,6 @@
 """Smart home devices through the owner's Alexa account: the same calls the Alexa app makes when you tap a switch,
 so every device that works with Alexa works here, with no Echo online. Muse drives it with the `casa` command."""
+import asyncio
 import json
 import logging
 import time
@@ -24,6 +25,12 @@ LIST_DEVICES = """query listDevices { listEndpoints(listEndpointsInput: {include
   endpointId: id friendlyNameObject { value { text } } displayCategories { primary { value } }
   features { name operations { name } }
   legacyIdentifiers { chrsIdentifier { entityId } } } } }"""
+# Well within the speaker's wait for a switch (HOME_SECONDS): a slow answer must not turn a light that went on into
+# "No he podido".
+REACHABILITY_SECONDS = 2.0
+REACHABILITY = """query getEndpointState($endpointIds: [String]!) {
+  listEndpoints(listEndpointsInput: {latencyTolerance: LOW, endpointIds: $endpointIds}) { endpoints {
+  endpointId: id features { properties { ... on Reachability { reachabilityStatusValue } } } } } }"""
 # A routine's smart home step, as the Alexa app saves it, in this module's terms: (feature, operation, payload keys).
 ROUTINE_OPERATIONS = {"turnOn": ("power", "turnOn", ()), "turnOff": ("power", "turnOff", ()),
                       "setBrightness": ("brightness", "setBrightness", ("brightness",))}
@@ -213,10 +220,22 @@ class Home:
         return found
 
     async def _set(self, requests: list[dict]) -> None:
-        # The account may hold stale copies under the same name: one that answers is enough.
-        failed = await self.alexa.set_features(requests)
-        if len(failed) == len(requests):
+        # The account may hold stale copies under the same name: one that answers is enough. Alexa takes an order for
+        # an unplugged bulb now and then without a word, so what it reports unreachable is not done either.
+        ids = {request["endpointId"] for request in requests}
+        failed, unreachable = await asyncio.gather(self.alexa.set_features(requests), self._unreachable(ids))
+        if not ids - set(failed) - unreachable:
             raise HomeError("Alexa no llega a ese aparato: ¿está desenchufado, apagado del interruptor o sin wifi?")
+
+    async def _unreachable(self, ids: set[str]) -> set[str]:
+        try:
+            unreachable = await asyncio.wait_for(self.alexa.unreachable(ids), REACHABILITY_SECONDS)
+        except Exception as error:  # unknown: Alexa's own answer to the order decides
+            log.info("Alexa's reachability unknown: %s", type(error).__name__)
+            return set()
+        for endpoint in unreachable:
+            log.info("Alexa finds %s unreachable", endpoint)
+        return unreachable
 
 
 class AlexaAccount:
@@ -228,6 +247,7 @@ class AlexaAccount:
         self._session = None
         self._devices: list[dict] = []
         self._devices_at = 0.0
+        self._connecting = asyncio.Lock()
 
     async def devices(self) -> list[dict]:
         if time.monotonic() - self._devices_at > DEVICES_CACHE_SECONDS:
@@ -266,6 +286,14 @@ class AlexaAccount:
             raise HomeError(f"Alexa rechazó la orden: {body['errors'][0].get('message', '')[:120]}")
         return [error["endpointId"] for error in errors]
 
+    async def unreachable(self, ids: set[str]) -> set[str]:
+        """The devices Alexa last found offline, of those given."""
+        body = await self._graphql({"operationName": "getEndpointState", "query": REACHABILITY,
+                                    "variables": {"endpointIds": sorted(ids)}})
+        return {endpoint["endpointId"] for endpoint in (body.get("data") or {}).get("listEndpoints", {}).get("endpoints", [])
+                if any(prop.get("reachabilityStatusValue") == "UNREACHABLE"
+                       for feature in endpoint.get("features") or [] for prop in feature.get("properties") or [])}
+
     async def _graphql(self, payload: dict) -> dict:
         from aioamazondevices.const.http import URI_NEXUS_GRAPHQL
         from yarl import URL
@@ -285,6 +313,10 @@ class AlexaAccount:
         self._api, self._devices_at = None, 0.0
 
     async def _connect(self):
+        async with self._connecting:  # the order and its reachability ask at once: one login, not two
+            return await self._connect_once()
+
+    async def _connect_once(self):
         if self._api is not None:
             return self._api
         if not self.login_file.exists():

@@ -13,6 +13,8 @@
   acababa contestando al ruido de la habitación.
 - Tras una respuesta sin pregunta la llamada se cierra aunque haya voces en la habitación: la tele o alguien
   hablando la mantenían abierta y Muse les contestaba ("¿qué ibas a decir?").
+- Encender o apagar un aparato desenchufado ya no responde "Vale": Alexa a veces acepta la orden sin decir nada, así
+  que el altavoz mira además si Alexa lo da por alcanzable.
 
 ## 0.2.0 (27/12/2026)
 

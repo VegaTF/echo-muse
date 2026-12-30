@@ -605,6 +605,15 @@ async def light_unreachable_says_so(s: Scenario) -> None:
     s.check(log[-1:] == ["error"] and s.echo.state == "idle", f"the turn should end cleanly, got {log[-4:]}")
 
 
+async def light_offline_taken_by_alexa_says_so(s: Scenario) -> None:
+    """Alexa takes the order for an unplugged bulb without a word, but finds it unreachable: no "Vale"."""
+    s.alexa.reachable, s.alexa.refuses = False, False
+    await s.wake("Apaga la bombilla")
+    closed = await s.until_closed(15)
+    s.check(closed is not None and s.echo.played and s.echo.played[0] > 2.0,
+            f"the reason should be said instead of \"Vale\", playbacks {s.echo.played}")
+
+
 async def muse_finishes_after_vale_in_its_call(s: Scenario) -> None:
     """After "Vale" the Echo is free at once, but Muse's call stays open, unheard, until Muse is done: hung up
     earlier, the real Muse sends its answer to the phone as a notification."""
@@ -1101,6 +1110,8 @@ SCENARIOS = {
     "light_alexa_slow_still_ends": ([Reply("Hecho.", hears_after=0.3, starts_after=3.0)], light_alexa_slow_still_ends),
     "light_unreachable_says_so": ([Reply("No he podido.", hears_after=0.3, starts_after=3.0)],
                                   light_unreachable_says_so),
+    "light_offline_taken_by_alexa_says_so": ([Reply("No he podido.", hears_after=0.3, starts_after=3.0)],
+                                             light_offline_taken_by_alexa_says_so),
     "action_needs_no_answer": ([Reply("Hecho, lo he bajado.", action={"command": "volume", "steps": -2})],
                                action_needs_no_answer),
     "muse_finishes_after_vale_in_its_call": ([Reply("Hecho, la he encendido.", seconds=3.0, then=3.0,

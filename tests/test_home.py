@@ -31,9 +31,12 @@ ROUTINES = {
 
 
 class FakeAlexa:
-    def __init__(self, failing=()):
+    def __init__(self, failing=(), offline=(), reachability_fails=False, reachability_seconds=0.0):
+        self.reachability_seconds = reachability_seconds
         self.sent = []
         self.failing = set(failing)
+        self.offline = set(offline)  # accepted by Alexa all the same, as an unplugged bulb sometimes is
+        self.reachability_fails = reachability_fails
 
     async def devices(self):
         return DEVICES
@@ -44,6 +47,12 @@ class FakeAlexa:
     async def set_features(self, requests):
         self.sent.extend(requests)
         return [r["endpointId"] for r in requests if r["endpointId"] in self.failing]
+
+    async def unreachable(self, ids):
+        await asyncio.sleep(self.reachability_seconds)
+        if self.reachability_fails:
+            raise OSError("no answer")
+        return self.offline & set(ids)
 
 
 def run(coroutine):
@@ -91,6 +100,23 @@ class HomeTest(unittest.TestCase):
     def test_all_failing_is_an_error(self):
         with self.assertRaises(HomeError):
             run(Home(FakeAlexa(failing={"e3"})).power("techo", False))
+
+    def test_accepted_by_alexa_but_unreachable_is_an_error(self):
+        with self.assertRaises(HomeError) as raised:
+            run(Home(FakeAlexa(failing={"e1"}, offline={"e2"})).power("Bombilla", True))
+        self.assertIn("no llega", str(raised.exception))
+
+    def test_one_reachable_copy_is_enough(self):
+        alexa = FakeAlexa(offline={"e2"})
+        self.assertEqual(run(Home(alexa).power("Bombilla", True)), "Bombilla encendida")
+
+    def test_reachability_unknown_trusts_alexa_answer(self):
+        alexa = FakeAlexa(offline={"e3"}, reachability_fails=True)
+        self.assertEqual(run(Home(alexa).power("techo", True)), "Techo encendida")
+
+    def test_slow_reachability_trusts_alexa_answer(self):
+        alexa = FakeAlexa(offline={"e3"}, reachability_seconds=10)
+        self.assertEqual(run(asyncio.wait_for(Home(alexa).power("techo", True), 5)), "Techo encendida")
 
     def test_unknown_name_lists_what_exists(self):
         with self.assertRaises(HomeError) as raised:

@@ -347,6 +347,7 @@ class FakeAlexa:
         self._devices = [{"id": f"id-{i}", "name": name, "category": "LIGHT", "entity": None,
                           "features": {"power": {"turnOn", "turnOff"}}} for i, name in enumerate(names)]
         self.reachable = reachable
+        self.refuses = True  # an unreachable device's order is refused; False: taken without a word, as Alexa may
         self.seconds = seconds  # how long Alexa takes to answer
         self.sent: list[tuple[str, str]] = []  # (device name, operation)
 
@@ -357,7 +358,10 @@ class FakeAlexa:
         await asyncio.sleep(self.seconds)
         names = {d["id"]: d["name"] for d in self._devices}
         self.sent += [(names[r["endpointId"]], r["featureOperationName"]) for r in requests]
-        return [] if self.reachable else [r["endpointId"] for r in requests]
+        return [] if self.reachable or not self.refuses else [r["endpointId"] for r in requests]
+
+    async def unreachable(self, ids: set[str]) -> set[str]:
+        return set() if self.reachable else set(ids)
 
 
 class FakeDetector:
